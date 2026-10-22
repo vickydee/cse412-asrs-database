@@ -1,4 +1,26 @@
 # AeroSafety
+
+## Deploy to Vercel
+
+Import this repository into Vercel with the **Vite** preset, repository root directory,
+and **Node.js 22.x**. Add `GEMINI_API_KEY` to the project's environment variables,
+then deploy. `vercel.json` configures dependency installation, the frontend build,
+API routing, and SPA fallback.
+
+See the [Vercel deployment guide](docs/vercel-deployment.md) for setup and smoke checks,
+and [CHANGELOG.md](CHANGELOG.md) for the deployment restructuring changes.
+
+```text
+api/index.ts         Vercel function entry point
+src/server/app.ts    Shared Express API routes
+src/server/          Gemini agent and dataset client
+src/                React frontend
+scripts/server.ts   Local development and standalone production server
+dist/               Generated frontend output
+vercel.json         Vercel build, function, and routing configuration
+Dockerfile          Optional container deployment (not used by Vercel)
+```
+
 ### a NASA ASRS Aviation Incident Report Database Application Agent
 
 **AeroSafety** is an agent for querying the NASA ASRS Database (NASA Aviation Safety Reporting System, ~47,700 incident records across `train`, `validation`, and `test` splits) using Google Gemini AI (Google AI Studio) via real-time tool calling and semantic search.
@@ -43,7 +65,7 @@
 
 ### Prerequisites
 
-1. **Node.js 18+** (Node.js 20 or 22 LTS recommended):
+1. **Node.js 22.x, version 22.12 or newer** (also specified in `.nvmrc`):
    ```bash
    node -v
    ```
@@ -59,7 +81,7 @@
 
 2. **Install dependencies:**
    ```bash
-   npm install
+   npm ci
    ```
 
 3. **Configure Environment Variables:**
@@ -95,7 +117,7 @@ This generates the production bundle in the `./dist` folder.
 
 ### 2. Start the Express Server
 ```bash
-NODE_ENV=production PORT=3000 npm start
+npm start
 ```
 The server will bind to `0.0.0.0:3000`, serve static assets from `./dist`, and route all `/api/*` calls to the research agent and NASA ASRS database proxy.
 

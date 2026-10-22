@@ -1,7 +1,4 @@
-import express, { Request, Response } from 'express';
-import { createServer as createViteServer } from 'vite';
-import path from 'path';
-import dotenv from 'dotenv';
+import express, { type Request, type Response } from 'express';
 import {
   getDatasetMetadata,
   searchRecords,
@@ -11,13 +8,16 @@ import {
   HF_DATASET,
   HF_CONFIG,
   DEFAULT_SCOPE,
-} from './src/server/hfClient.js';
-import { runAgentConversation } from './src/server/agent.js';
-
-dotenv.config();
+} from './hfClient.js';
+import { runAgentConversation } from './agent.js';
 
 const app = express();
 app.use(express.json());
+
+// This app is shared by Vercel and the local server; importing it has no startup side effects.
+app.get('/api/health', (_req, res) => {
+  res.json({ status: 'ok' });
+});
 
 // Log incoming API calls
 app.use('/api', (req, res, next) => {
@@ -133,7 +133,7 @@ app.get('/api/records/acn/:acn', async (req: Request, res: Response) => {
 // Endpoint: Interactive Agent Chat
 app.post('/api/chat', async (req: Request, res: Response) => {
   try {
-    const { message, scope = DEFAULT_SCOPE, history = [] } = req.body;
+    const { message, scope = DEFAULT_SCOPE, history = [] } = req.body || {};
     if (!message || typeof message !== 'string' || !message.trim()) {
       res.status(400).json({ error: 'Message content is required.' });
       return;
@@ -150,36 +150,9 @@ app.post('/api/chat', async (req: Request, res: Response) => {
   }
 });
 
-async function startServer() {
-  const isProduction = process.env.NODE_ENV === 'production';
-  const rootDir = process.cwd();
-
-  if (isProduction) {
-    app.use(express.static(path.resolve(rootDir, 'dist')));
-    app.get('*', (req: Request, res: Response) => {
-      res.sendFile(path.resolve(rootDir, 'dist', 'index.html'));
-    });
-  } else {
-    const vite = await createViteServer({
-      server: { middlewareMode: true },
-      appType: 'spa',
-    });
-    app.use(vite.middlewares);
-  }
-
-  const PORT = parseInt(process.env.PORT || '3000', 10);
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`[AeroSafety] Server listening on http://0.0.0.0:${PORT}`);
-    // Pre-cache dataset metadata on boot
-    getDatasetMetadata().then((meta) => {
-      console.log(`[NASA ASRS Database] Source: ${meta.dataset}, splits: [${meta.splits.join(', ')}], total rows: ${meta.totalRows}`);
-    }).catch((err) => {
-      console.warn(`[NASA ASRS Database] Initial metadata warm-up: ${err.message}`);
-    });
-  });
-}
-
-startServer().catch((err) => {
-  console.error('Fatal server boot error:', err);
-  process.exit(1);
+// Unknown API URLs must not fall through to the frontend's HTML fallback.
+app.use('/api', (_req, res) => {
+  res.status(404).json({ error: 'API endpoint not found.' });
 });
+
+export default app;

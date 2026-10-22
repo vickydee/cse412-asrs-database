@@ -1,7 +1,7 @@
 node_modules
 dist
 .git
-.env
-.env.local
+.env*
+.vercel
 *.log
 .DS_Store
