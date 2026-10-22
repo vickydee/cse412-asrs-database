@@ -1,13 +1,14 @@
-# AeroSafety ✈️
-### Intelligent Aviation Safety Research Agent & NASA ASRS Database Explorer
+# AeroSafety
+### a NASA ASRS Aviation Incident Report Database Application Agent
 
-**AeroSafety** is a production-grade aviation safety intelligence platform and research assistant. It connects Google Gemini AI with the **NASA ASRS Database** (NASA Aviation Safety Reporting System, ~47,700 incident records across `train`, `validation`, and `test` splits) via real-time tool calling and semantic search.
+**AeroSafety** is an agent for querying the NASA ASRS Database (NASA Aviation Safety Reporting System, ~47,700 incident records across `train`, `validation`, and `test` splits) using Google Gemini AI (Google AI Studio) via real-time tool calling and semantic search.
 
 ---
 
-## 🌟 Key Features
+## Key Features
 
-- **Evidence-Grounded AI Research Agent:** Powered by Gemini (`gemini-3.8-flash`) with server-side function calling. The agent invokes live database tools before making factual claims, preventing hallucinations.
+- Powered by Gemini 3.8 Flash for Google AI Studio
+- The agent invokes live database tools and server-side function calling.
 - **Strict Narrative vs. Synopsis Separation:** Explicitly distinguishes subjective reporter submissions (`Report 1_Narrative`, `Report 2_Narrative`) from NASA expert summaries (`Report 1.2_Synopsis`) and analytical conclusions.
 - **Accurate Aviation Date Formatting:** Correctly interprets `YYYYMM` records (e.g. `201808` → **August 2018**) without fabricating days of the month.
 - **NASA ASRS Database Live API:** Queries live incident records with support for full-text search, SQL `WHERE` metadata filtering (aircraft make/model, flight phase, weather conditions, airspace), sequential row sampling, and unique Accession Number (ACN) lookup.
