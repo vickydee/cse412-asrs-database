@@ -1,6 +1,6 @@
 {
-  "name": "ASRS Aviation Incident Explorer",
-  "description": "Interactive aviation safety research agent exploring NASA ASRS incident reports via the Hugging Face dataset.",
+  "name": "AeroSafety",
+  "description": "Interactive aviation safety research agent exploring the NASA ASRS incident database.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

@@ -37,14 +37,14 @@ export const Header: React.FC<HeaderProps> = ({
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="text-base sm:text-lg font-bold text-slate-100 tracking-tight">
-                  ASRS Aviation Incident Explorer
+                  AeroSafety
                 </h1>
                 <span className="text-[10px] font-semibold uppercase px-2 py-0.5 rounded bg-sky-950 text-sky-400 border border-sky-800/50">
                   NASA ASRS
                 </span>
               </div>
               <p className="text-xs text-slate-400 hidden sm:block">
-                Investigating {totalCount} voluntary safety reports via Hugging Face Dataset Viewer
+                Investigating {totalCount} voluntary safety reports from the NASA ASRS Database
               </p>
             </div>
           </div>
@@ -121,7 +121,7 @@ export const Header: React.FC<HeaderProps> = ({
               target="_blank"
               rel="noopener noreferrer"
               className="flex items-center gap-1 text-xs text-slate-400 hover:text-sky-400 p-1.5 rounded-lg hover:bg-slate-800 transition-colors"
-              title="Open dataset on Hugging Face"
+              title="Open NASA ASRS Database"
             >
               <ExternalLink className="w-4 h-4" />
             </a>
@@ -136,7 +136,7 @@ export const Header: React.FC<HeaderProps> = ({
             <div className="flex items-center justify-between pb-3 border-b border-slate-800">
               <div className="flex items-center gap-2">
                 <Database className="w-5 h-5 text-sky-400" />
-                <h3 className="text-base font-bold text-slate-100">Hugging Face Dataset Metadata</h3>
+                <h3 className="text-base font-bold text-slate-100">NASA ASRS Database Metadata</h3>
               </div>
               <button
                 onClick={() => setShowMetaModal(false)}
@@ -148,7 +148,7 @@ export const Header: React.FC<HeaderProps> = ({
 
             <div className="space-y-3 text-xs">
               <div className="flex justify-between py-1 border-b border-slate-800/60">
-                <span className="text-slate-400">Dataset ID:</span>
+                <span className="text-slate-400">Database Source:</span>
                 <span className="font-mono text-sky-400">{metadata?.dataset || 'elihoole/asrs-aviation-reports'}</span>
               </div>
               <div className="flex justify-between py-1 border-b border-slate-800/60">

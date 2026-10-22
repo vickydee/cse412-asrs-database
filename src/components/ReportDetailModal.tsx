@@ -59,7 +59,7 @@ export const ReportDetailModal: React.FC<ReportDetailModalProps> = ({ item, onCl
               rel="noopener noreferrer"
               className="flex items-center gap-1.5 text-xs text-sky-400 hover:text-sky-300 px-3 py-1.5 rounded-lg bg-sky-950/40 border border-sky-800/50 hover:bg-sky-900/40 transition-colors"
             >
-              <span>Hugging Face Dataset</span>
+              <span>NASA ASRS Database</span>
               <ExternalLink className="w-3.5 h-3.5" />
             </a>
             <button
@@ -103,9 +103,9 @@ export const ReportDetailModal: React.FC<ReportDetailModalProps> = ({ item, onCl
             <div className="flex items-start gap-3 p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs">
               <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
               <div>
-                <p className="font-semibold">Truncated Cells Reported by Dataset Viewer:</p>
+                <p className="font-semibold">Truncated Cells Reported by Database Viewer:</p>
                 <p className="text-amber-200/80 mt-0.5">
-                  The Hugging Face dataset viewer truncated: {truncated_cells.join(', ')}. Full text may be truncated in the upstream viewer API.
+                  The NASA ASRS database viewer truncated: {truncated_cells.join(', ')}. Full text may be truncated in the upstream viewer API.
                 </p>
               </div>
             </div>
@@ -281,7 +281,7 @@ export const ReportDetailModal: React.FC<ReportDetailModalProps> = ({ item, onCl
 
         {/* Footer */}
         <div className="flex items-center justify-between px-6 py-3 border-t border-slate-800 bg-slate-900/80 text-xs text-slate-400">
-          <span>Source dataset: elihoole/asrs-aviation-reports ({split} split)</span>
+          <span>Source: NASA ASRS Database ({split} split)</span>
           <button
             onClick={onClose}
             className="px-4 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 transition-colors"

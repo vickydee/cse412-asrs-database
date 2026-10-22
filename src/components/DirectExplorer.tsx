@@ -290,7 +290,7 @@ export const DirectExplorer: React.FC<DirectExplorerProps> = ({ scope, onSelectR
         {loading && (
           <div className="flex flex-col items-center justify-center p-12 text-slate-400 space-y-3 bg-slate-900/40 rounded-2xl border border-slate-800/80">
             <Loader2 className="w-8 h-8 animate-spin text-sky-400" />
-            <p className="text-sm">Querying Hugging Face Dataset Viewer endpoint...</p>
+            <p className="text-sm">Querying NASA ASRS Database API endpoint...</p>
             <span className="text-xs text-slate-400">
               Scope: {scope} • Limit: {limit} • Offset: {offset}
             </span>

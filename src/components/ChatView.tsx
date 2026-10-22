@@ -38,7 +38,7 @@ export const ChatView: React.FC<ChatViewProps> = ({ scope, onSelectReport }) => 
       id: 'welcome',
       role: 'assistant',
       content:
-        'Welcome to the **ASRS Aviation Incident Research Agent**. I can query NASA\'s Aviation Safety Reporting System dataset (~47.7k records across train, validation, and test splits) via the live Hugging Face Dataset Viewer API.\n\nAsk me about specific report accession numbers (e.g. `1574675`), aircraft models (`B737-700`), weather/flight conditions (`IMC`), locations, or safety topics like runway incursions and unstable approaches. All responses are strictly grounded in verified source records.',
+        'Welcome to **AeroSafety**, your intelligent research agent for the **NASA ASRS Database** (~47.7k records across train, validation, and test splits).\n\nAsk me about specific report accession numbers (e.g. `1574675`), aircraft models (`B737-700`), weather/flight conditions (`IMC`), locations, or safety topics like runway incursions and unstable approaches. All responses are strictly grounded in verified NASA ASRS records.',
       timestamp: Date.now(),
     },
   ]);
@@ -273,7 +273,7 @@ export const ChatView: React.FC<ChatViewProps> = ({ scope, onSelectReport }) => 
             </div>
             <div className="flex items-center gap-2 p-3 rounded-xl bg-slate-900 border border-slate-800">
               <Loader2 className="w-4 h-4 animate-spin text-sky-400" />
-              <span>Querying Hugging Face Dataset Viewer & analyzing reports...</span>
+              <span>Querying NASA ASRS Database & analyzing reports...</span>
             </div>
           </div>
         )}
@@ -338,7 +338,7 @@ export const ChatView: React.FC<ChatViewProps> = ({ scope, onSelectReport }) => 
           </div>
         </form>
         <p className="text-[11px] text-slate-400 mt-1.5 text-center">
-          Grounds data via Hugging Face API • ASRS reports are voluntary submissions and not official NTSB accident findings.
+          Grounds data via NASA ASRS Database API • ASRS reports are voluntary submissions and not official NTSB accident findings.
         </p>
       </div>
     </div>

@@ -169,12 +169,12 @@ async function startServer() {
 
   const PORT = parseInt(process.env.PORT || '3000', 10);
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`[ASRS Explorer] Server listening on http://0.0.0.0:${PORT}`);
+    console.log(`[AeroSafety] Server listening on http://0.0.0.0:${PORT}`);
     // Pre-cache dataset metadata on boot
     getDatasetMetadata().then((meta) => {
-      console.log(`[HF] Dataset: ${meta.dataset}, splits: [${meta.splits.join(', ')}], total rows: ${meta.totalRows}`);
+      console.log(`[NASA ASRS Database] Source: ${meta.dataset}, splits: [${meta.splits.join(', ')}], total rows: ${meta.totalRows}`);
     }).catch((err) => {
-      console.warn(`[HF] Initial metadata warm-up: ${err.message}`);
+      console.warn(`[NASA ASRS Database] Initial metadata warm-up: ${err.message}`);
     });
   });
 }

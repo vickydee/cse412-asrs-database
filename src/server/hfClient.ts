@@ -73,19 +73,19 @@ async function fetchHF(url: URL, timeoutMs: number = 15000, maxRetries: number =
       }
 
       if (res.status === 429) {
-        throw new Error('Hugging Face API rate limit reached (HTTP 429). Please wait a moment.');
+        throw new Error('NASA ASRS Database API rate limit reached (HTTP 429). Please wait a moment.');
       }
 
       if (res.status === 500 || res.status === 504) {
         const errorMsg = parsedError?.error || parsedError?.message || bodyText;
         if (bodyText.includes('ResponseNotReady') || errorMsg?.includes('index is loading')) {
-          throw new Error('The Hugging Face dataset search/filter index is currently loading or building (HTTP 500: ResponseNotReady). Please retry shortly.');
+          throw new Error('The NASA ASRS database search/filter index is currently loading or building (HTTP 500: ResponseNotReady). Please retry shortly.');
         }
         if (attempts <= maxRetries) {
           await new Promise((r) => setTimeout(r, 1000));
           continue;
         }
-        throw new Error(`Hugging Face server error (HTTP ${res.status}): ${errorMsg}`);
+        throw new Error(`NASA ASRS Database server error (HTTP ${res.status}): ${errorMsg}`);
       }
 
       if (res.status === 400) {
@@ -94,16 +94,16 @@ async function fetchHF(url: URL, timeoutMs: number = 15000, maxRetries: number =
       }
 
       if (res.status === 404) {
-        throw new Error(`Dataset, config, or split not found on Hugging Face (HTTP 404).`);
+        throw new Error(`Dataset, config, or split not found in NASA ASRS database (HTTP 404).`);
       }
 
-      throw new Error(`Hugging Face API request failed (HTTP ${res.status}): ${bodyText.slice(0, 200)}`);
+      throw new Error(`NASA ASRS Database API request failed (HTTP ${res.status}): ${bodyText.slice(0, 200)}`);
     } catch (err: any) {
       if (err.name === 'TimeoutError' || err.message?.includes('aborted')) {
         if (attempts <= maxRetries) {
           continue;
         }
-        throw new Error(`Request to Hugging Face timed out after ${timeoutMs}ms. The dataset index may be undergoing heavy load.`);
+        throw new Error(`Request to NASA ASRS Database timed out after ${timeoutMs}ms. The index may be undergoing heavy load.`);
       }
       if (attempts > maxRetries || err.message?.includes('rate limit') || err.message?.includes('HTTP 400')) {
         throw err;
