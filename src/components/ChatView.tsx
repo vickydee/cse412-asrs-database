@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import ReactMarkdown from 'react-markdown';
 import { ChatMessage, DatasetItem, ToolCallExecution } from '../types.js';
 import { IncidentCard } from './IncidentCard.js';
 import {
@@ -153,11 +154,11 @@ export const ChatView: React.FC<ChatViewProps> = ({ scope, onSelectReport }) => 
   };
 
   return (
-    <div className="flex-1 flex flex-col h-[calc(100vh-65px)] max-w-5xl mx-auto w-full p-4 sm:p-6 overflow-hidden">
+    <div className="flex-1 min-h-0 flex flex-col max-w-5xl mx-auto w-full p-4 sm:p-6 overflow-hidden">
       
       {/* Current Query Status Tracker */}
       {currentStatus && (
-        <div className="mb-3 px-4 py-2 rounded-xl bg-sky-950/40 border border-sky-800/60 flex items-center justify-between text-xs text-sky-300 animate-in fade-in duration-200">
+        <div className="mb-3 px-4 py-2 rounded-xl bg-sky-950/40 border border-sky-800/60 flex items-center justify-between text-xs text-sky-300">
           <div className="flex items-center gap-2">
             <Loader2 className="w-3.5 h-3.5 animate-spin text-sky-400" />
             <span className="font-medium">{currentStatus}</span>
@@ -191,9 +192,15 @@ export const ChatView: React.FC<ChatViewProps> = ({ scope, onSelectReport }) => 
               }`}
             >
               {/* Message Text Content */}
-              <div className="prose prose-invert prose-sm max-w-none leading-relaxed whitespace-pre-wrap font-sans">
-                {msg.content}
-              </div>
+              {msg.role === 'assistant' ? (
+                <div className="chat-md text-sm font-sans">
+                  <ReactMarkdown>{msg.content}</ReactMarkdown>
+                </div>
+              ) : (
+                <div className="text-sm leading-relaxed whitespace-pre-wrap font-sans">
+                  {msg.content}
+                </div>
+              )}
 
               {/* Tool Execution Inspector */}
               {msg.toolCalls && msg.toolCalls.length > 0 && (

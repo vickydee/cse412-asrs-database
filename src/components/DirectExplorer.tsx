@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { DatasetItem, QueryResult } from '../types.js';
 import { IncidentCard } from './IncidentCard.js';
 import {
@@ -71,6 +71,14 @@ export const DirectExplorer: React.FC<DirectExplorerProps> = ({ scope, onSelectR
   const [queryResult, setQueryResult] = useState<QueryResult | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  
+  const abortRef = useRef<AbortController | null>(null);
+  const firstRender = useRef(true);
+
+
+  const startOffsetFor = (m: QueryMode, val: string): number =>
+    m === 'rows' ? Math.max(0, parseInt(val, 10) || 0) : 0;
+
   const executeQuery = async (
     targetMode: QueryMode = mode,
     targetVal: string = inputValue,
@@ -79,6 +87,10 @@ export const DirectExplorer: React.FC<DirectExplorerProps> = ({ scope, onSelectR
   ) => {
     const val = targetVal.trim();
     if (!val && targetMode !== 'rows') return;
+
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
 
     setLoading(true);
     setError(null);
@@ -103,7 +115,7 @@ export const DirectExplorer: React.FC<DirectExplorerProps> = ({ scope, onSelectR
         endpoint = `/api/records/acn/${encodeURIComponent(val)}`;
       }
 
-      const res = await fetch(`${endpoint}?${params.toString()}`);
+      const res = await fetch(`${endpoint}?${params.toString()}`, { signal: controller.signal });
       const data = await res.json();
 
       if (!res.ok) {
@@ -112,18 +124,37 @@ export const DirectExplorer: React.FC<DirectExplorerProps> = ({ scope, onSelectR
 
       setQueryResult(data);
     } catch (err: any) {
+      if (err?.name === 'AbortError') return; 
       setError(err.message || String(err));
       setQueryResult(null);
     } finally {
-      setLoading(false);
+      
+      if (abortRef.current === controller) setLoading(false);
     }
   };
 
+  const runFresh = () => {
+    const start = startOffsetFor(mode, inputValue);
+    setOffset(start);
+    executeQuery(mode, inputValue, start, limit);
+  };
+
+  const switchMode = (newMode: QueryMode, defaultValue: string) => {
+    abortRef.current?.abort();
+    setMode(newMode);
+    setInputValue(defaultValue);
+    setOffset(0);
+    setQueryResult(null);
+    setError(null);
+    setLoading(false);
+  };
+
   const handleApplyPreset = (preset: Preset) => {
+    const start = startOffsetFor(preset.mode, preset.value);
     setMode(preset.mode);
     setInputValue(preset.value);
-    setOffset(0);
-    executeQuery(preset.mode, preset.value, 0, limit);
+    setOffset(start);
+    executeQuery(preset.mode, preset.value, start, limit);
   };
 
   const handleNextPage = () => {
@@ -138,8 +169,32 @@ export const DirectExplorer: React.FC<DirectExplorerProps> = ({ scope, onSelectR
     executeQuery(mode, inputValue, prevOffset, limit);
   };
 
+  const handleLimitChange = (newLim: number) => {
+    setLimit(newLim);
+    if (queryResult) {
+      const start = startOffsetFor(mode, inputValue);
+      setOffset(start);
+      executeQuery(mode, inputValue, start, newLim);
+    }
+  };
+
+
+  useEffect(() => {
+    if (firstRender.current) {
+      firstRender.current = false;
+      return;
+    }
+    if (queryResult) runFresh();
+  }, [scope]);
+
+  useEffect(() => () => abortRef.current?.abort(), []);
+
+  const totalRows = queryResult?.perSplitResults
+    ? Object.values(queryResult.perSplitResults).reduce((sum, info) => sum + (info.totalRows ?? 0), 0)
+    : 0;
+
   return (
-    <div className="flex-1 flex flex-col h-[calc(100vh-65px)] max-w-6xl mx-auto w-full p-4 sm:p-6 overflow-hidden">
+    <div className="flex-1 min-h-0 flex flex-col max-w-6xl mx-auto w-full p-4 sm:p-6 overflow-hidden">
       
       {/* Top Query Config Panel */}
       <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-sm space-y-4 shrink-0">
@@ -148,11 +203,7 @@ export const DirectExplorer: React.FC<DirectExplorerProps> = ({ scope, onSelectR
         <div className="flex items-center justify-between flex-wrap gap-2">
           <div className="flex p-0.5 rounded-lg bg-slate-950 border border-slate-800 text-xs">
             <button
-              onClick={() => {
-                setMode('search');
-                setInputValue('runway incursion');
-                setOffset(0);
-              }}
+              onClick={() => switchMode('search', 'runway incursion')}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md font-medium transition-colors ${
                 mode === 'search'
                   ? 'bg-sky-600 text-white'
@@ -163,11 +214,7 @@ export const DirectExplorer: React.FC<DirectExplorerProps> = ({ scope, onSelectR
               <span>Full-Text Search (/search)</span>
             </button>
             <button
-              onClick={() => {
-                setMode('filter');
-                setInputValue('"Aircraft 1.2_Make Model Name"=\'B737-700\'');
-                setOffset(0);
-              }}
+              onClick={() => switchMode('filter', '"Aircraft 1.2_Make Model Name"=\'B737-700\'')}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md font-medium transition-colors ${
                 mode === 'filter'
                   ? 'bg-sky-600 text-white'
@@ -178,11 +225,7 @@ export const DirectExplorer: React.FC<DirectExplorerProps> = ({ scope, onSelectR
               <span>Metadata Filter (/filter)</span>
             </button>
             <button
-              onClick={() => {
-                setMode('acn');
-                setInputValue('1574675');
-                setOffset(0);
-              }}
+              onClick={() => switchMode('acn', '1574675')}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md font-medium transition-colors ${
                 mode === 'acn'
                   ? 'bg-sky-600 text-white'
@@ -193,11 +236,7 @@ export const DirectExplorer: React.FC<DirectExplorerProps> = ({ scope, onSelectR
               <span>ACN Lookup</span>
             </button>
             <button
-              onClick={() => {
-                setMode('rows');
-                setInputValue('0');
-                setOffset(0);
-              }}
+              onClick={() => switchMode('rows', '0')}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md font-medium transition-colors ${
                 mode === 'rows'
                   ? 'bg-sky-600 text-white'
@@ -213,11 +252,7 @@ export const DirectExplorer: React.FC<DirectExplorerProps> = ({ scope, onSelectR
             <span>Page size:</span>
             <select
               value={limit}
-              onChange={(e) => {
-                const newLim = parseInt(e.target.value, 10);
-                setLimit(newLim);
-                executeQuery(mode, inputValue, offset, newLim);
-              }}
+              onChange={(e) => handleLimitChange(parseInt(e.target.value, 10))}
               className="bg-slate-950 border border-slate-800 text-slate-200 px-2 py-1 rounded focus:outline-none"
             >
               <option value="5">5</option>
@@ -236,10 +271,7 @@ export const DirectExplorer: React.FC<DirectExplorerProps> = ({ scope, onSelectR
               value={inputValue}
               onChange={(e) => setInputValue(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  setOffset(0);
-                  executeQuery(mode, inputValue, 0, limit);
-                }
+                if (e.key === 'Enter') runFresh();
               }}
               placeholder={
                 mode === 'search'
@@ -254,10 +286,7 @@ export const DirectExplorer: React.FC<DirectExplorerProps> = ({ scope, onSelectR
             />
           </div>
           <button
-            onClick={() => {
-              setOffset(0);
-              executeQuery(mode, inputValue, 0, limit);
-            }}
+            onClick={runFresh}
             disabled={loading}
             className="flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white font-medium text-sm transition-colors shrink-0 shadow-sm"
           >
@@ -316,7 +345,8 @@ export const DirectExplorer: React.FC<DirectExplorerProps> = ({ scope, onSelectR
                   {queryResult.records.length} result{queryResult.records.length === 1 ? '' : 's'} displayed
                 </span>
                 <span className="text-slate-400">
-                  (Offset {offset} - {offset + queryResult.records.length})
+                  (Offset {offset} - {offset + queryResult.records.length}
+                  {totalRows > 0 ? ` of ${totalRows.toLocaleString()} total` : ''})
                 </span>
                 {queryResult.partial && (
                   <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 font-semibold text-[10px]">
