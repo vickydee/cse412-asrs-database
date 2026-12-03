@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { DatasetItem } from '../types.js';
-import { formatTimeDate, getSplitBadgeColor } from '../utils/formatters.js';
+import { formatTimeDate } from '../utils/formatters.js';
 import { X, ExternalLink, Plane, AlertTriangle, User, CloudRain, Copy, Check, FileText, Code } from 'lucide-react';
 
 interface ReportDetailModalProps {
@@ -14,7 +14,7 @@ export const ReportDetailModal: React.FC<ReportDetailModalProps> = ({ item, onCl
 
   if (!item) return null;
 
-  const { row, split, row_idx, truncated_cells } = item;
+  const { row, truncated_cells } = item;
   const acn = row.acn_num_ACN || 'Unknown';
   const hfDatasetUrl = `https://huggingface.co/datasets/elihoole/asrs-aviation-reports`;
 
@@ -44,12 +44,6 @@ export const ReportDetailModal: React.FC<ReportDetailModalProps> = ({ item, onCl
             >
               {copied ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
             </button>
-            <span className={`text-xs px-2.5 py-0.5 rounded-full border font-medium ${getSplitBadgeColor(split)}`}>
-              Split: {split}
-            </span>
-            <span className="text-xs px-2 py-0.5 rounded bg-slate-800 text-slate-400 font-mono">
-              Row #{row_idx}
-            </span>
           </div>
 
           <div className="flex items-center gap-2">
@@ -273,7 +267,7 @@ export const ReportDetailModal: React.FC<ReportDetailModalProps> = ({ item, onCl
           ) : (
             <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 overflow-x-auto">
               <pre className="text-xs font-mono text-emerald-400 leading-relaxed">
-                {JSON.stringify(item, null, 2)}
+                {JSON.stringify(row, null, 2)}
               </pre>
             </div>
           )}
@@ -281,7 +275,7 @@ export const ReportDetailModal: React.FC<ReportDetailModalProps> = ({ item, onCl
 
         {/* Footer */}
         <div className="flex items-center justify-between px-6 py-3 border-t border-slate-800 bg-slate-900/80 text-xs text-slate-400">
-          <span>Source: NASA ASRS Database ({split} split)</span>
+          <span>Source: NASA ASRS Database</span>
           <button
             onClick={onClose}
             className="px-4 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 transition-colors"

@@ -18,7 +18,6 @@ import {
 } from 'lucide-react';
 
 interface ChatViewProps {
-  scope: string;
   onSelectReport: (item: DatasetItem) => void;
 }
 
@@ -33,13 +32,13 @@ const EXAMPLE_QUERIES = [
   },
 ];
 
-export const ChatView: React.FC<ChatViewProps> = ({ scope, onSelectReport }) => {
+export const ChatView: React.FC<ChatViewProps> = ({ onSelectReport }) => {
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: 'welcome',
       role: 'assistant',
       content:
-        'Welcome to **AeroSafety**, your intelligent research agent for the **NASA ASRS Database** (~47.7k records across train, validation, and test splits).\n\nAsk me about specific report accession numbers (e.g. `1574675`), aircraft models (`B737-700`), weather/flight conditions (`IMC`), locations, or safety topics like runway incursions and unstable approaches. All responses are strictly grounded in verified NASA ASRS records.',
+        'Welcome to **AeroSafety**, your intelligent research agent for the **NASA ASRS Database** (~47.7k reports).\n\nAsk me about specific report accession numbers (e.g. `1574675`), aircraft models (`B737-700`), weather/flight conditions (`IMC`), locations, or safety topics like runway incursions and unstable approaches. All responses are strictly grounded in verified NASA ASRS records.',
       timestamp: Date.now(),
     },
   ]);
@@ -75,11 +74,7 @@ export const ChatView: React.FC<ChatViewProps> = ({ scope, onSelectReport }) => 
     if (text.toLowerCase().includes('1574675') || /\b\d{6,8}\b/.test(text)) {
       setCurrentStatus('Loading report...');
     } else if (text.toLowerCase().includes('search') || text.toLowerCase().includes('find')) {
-      setCurrentStatus(
-        scope === 'all'
-          ? 'Searching train, validation, and test splits...'
-          : `Searching ${scope} split...`
-      );
+      setCurrentStatus('Searching reports...');
     } else {
       setCurrentStatus('Checking dataset and reasoning...');
     }
@@ -98,7 +93,6 @@ export const ChatView: React.FC<ChatViewProps> = ({ scope, onSelectReport }) => 
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           message: text,
-          scope,
           history: historyPayload,
         }),
       });
@@ -163,9 +157,6 @@ export const ChatView: React.FC<ChatViewProps> = ({ scope, onSelectReport }) => 
             <Loader2 className="w-3.5 h-3.5 animate-spin text-sky-400" />
             <span className="font-medium">{currentStatus}</span>
           </div>
-          <span className="text-[11px] text-slate-400 uppercase font-mono tracking-wider">
-            Scope: {scope}
-          </span>
         </div>
       )}
 
@@ -255,7 +246,7 @@ export const ChatView: React.FC<ChatViewProps> = ({ scope, onSelectReport }) => 
                   <div className="grid grid-cols-1 gap-3">
                     {msg.records.map((item, idx) => (
                       <IncidentCard
-                        key={`${item.split}-${item.row.acn_num_ACN || item.row_idx}-${idx}`}
+                        key={`${item.row.acn_num_ACN}-${idx}`}
                         item={item}
                         onSelect={onSelectReport}
                       />

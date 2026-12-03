@@ -26,7 +26,7 @@ with `VITE_`, which exposes values to the browser bundle.
 - Open `/`: the AeroSafety interface should load.
 - Open `/api/health`: expect `{"status":"ok"}`. This checks the function without contacting external services.
 - Open `/api/dataset/info`: expect dataset metadata; this checks the Neon connection.
-- Open `/api/records/rows?limit=1&scope=train`: expect one report.
+- Open `/api/records/rows?limit=1`: expect one report from the full collection.
 - Send a chat message in the interface to verify ASU RC credentials and model access.
 - Open `/api/does-not-exist`: expect a JSON 404 rather than the frontend HTML.
 - Refresh a frontend URL such as `/explorer`: the SPA should still load.
@@ -79,3 +79,26 @@ with function calling for `RC_LLM_MODEL`. Keep the RC key and Neon URL on the se
 After redeploying, open `/api/records/acn/1574675` and check for the original synopsis
 and narratives. In chat, ask for the top five primary problems in California and
 check that the `countReportsByPrimaryProblem` tool runs.
+
+## Remove obsolete configuration after migration
+
+Keep `DATABASE_URL`, `OPENAI_API_KEY`, `OPENAI_BASE_URL`, and `RC_LLM_MODEL` for
+the current Vercel deployment. `OPENAI_API_KEY` is the ASU RC credential even
+though its name includes OpenAI. `OPENAI_BASE_URL` and `RC_LLM_MODEL` are settings,
+not secrets. Local or container hosting can also use `PORT` and `NODE_ENV`.
+
+The current code no longer reads `GEMINI_API_KEY`, `HF_TOKEN`, `HF_DATASET`,
+`HF_CONFIG`, `HF_SPLIT`, `APP_URL`, or `DISABLE_HMR`. Remove those entries from
+this project's environment settings and local `.env` after verifying the new
+deployment. Keep integration-managed variables unless you have checked whether
+the integration needs them. Environment changes apply to new deployments.
+
+Deleting an environment variable does not revoke its credential. Revoke an unused
+Gemini or Hugging Face key at its provider only after checking that other apps do
+not need it. Older versions of this app may still need the old credentials for a
+rollback. If a real credential was committed in the previously tracked `.env`,
+revoke or rotate it; deleting the file does not remove it from Git history.
+
+The Hugging Face links in the interface identify the original dataset. They do
+not require an API token. The Dockerfile and container instructions remain an
+optional way to run the current app and are not part of the retired integration.

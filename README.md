@@ -22,7 +22,7 @@ Dockerfile          Optional container deployment (not used by Vercel)
 
 ### a NASA ASRS Aviation Incident Report Database Application Agent
 
-**AeroSafety** is an agent for querying the NASA ASRS Database (NASA Aviation Safety Reporting System, ~47,700 incident records across `train`, `validation`, and `test` splits) using ASU Research Computing (RC) with live tool calls and PostgreSQL full-text search.
+**AeroSafety** is an agent for querying the NASA ASRS Database (NASA Aviation Safety Reporting System, ~47,700 incident reports) using ASU Research Computing (RC) with live tool calls and PostgreSQL full-text search. The app searches the full collection and cites reports by ASRS accession number (ACN).
 
 ---
 
@@ -74,8 +74,8 @@ Dockerfile          Optional container deployment (not used by Vercel)
 
 1. **Clone the repository:**
    ```bash
-   git clone https://github.com/<your-username>/AeroSafety.git
-   cd AeroSafety
+   git clone https://github.com/vickydee/cse412-asrs-database.git
+   cd cse412-asrs-database
    ```
 
 2. **Install dependencies:**
@@ -121,7 +121,7 @@ This generates the production bundle in the `./dist` folder.
 ```bash
 npm start
 ```
-The server will bind to `0.0.0.0:3000`, serve static assets from `./dist`, and route all `/api/*` calls to the research agent and NASA ASRS database proxy.
+The server will bind to `0.0.0.0:3000`, serve static assets from `./dist`, and route all `/api/*` calls to the research agent and Neon report queries.
 
 ### 3. Production Process Managers
 
@@ -242,7 +242,7 @@ You can connect your GitHub repository directly to modern PaaS providers:
 
 1. Clone repo to server:
    ```bash
-   git clone https://github.com/<your-username>/AeroSafety.git /var/www/aerosafety
+   git clone https://github.com/vickydee/cse412-asrs-database.git /var/www/aerosafety
    cd /var/www/aerosafety
    npm install
    npm run build
@@ -285,6 +285,9 @@ You can connect your GitHub repository directly to modern PaaS providers:
 | `PORT` | No | `3000` | Port on which the Express web server listens. |
 | `NODE_ENV` | No | `development` | Set to `production` when running compiled frontend build. |
 
+For obsolete Gemini and Hugging Face settings, see
+[Remove obsolete configuration after migration](docs/vercel-deployment.md#remove-obsolete-configuration-after-migration).
+
 ---
 
 ## 📡 REST API Reference
@@ -292,23 +295,23 @@ You can connect your GitHub repository directly to modern PaaS providers:
 AeroSafety includes built-in REST endpoints:
 
 - `POST /api/chat`
-  - **Body:** `{ "message": "Show report 1574675", "scope": "all", "history": [...] }`
+  - **Body:** `{ "message": "Show report 1574675", "history": [...] }`
   - **Response:** Agent answer, tool executions list, cited report records, and timing.
 
 - `GET /api/dataset/info`
-  - **Response:** Database splits (`train`, `validation`, `test`), row counts, and health status.
+  - **Response:** Database metadata, report counts, and health status.
 
-- `GET /api/records/acn/:acn?scope=all`
+- `GET /api/records/acn/:acn`
   - **Response:** Complete report by numeric Accession Number.
 
-- `GET /api/records/search?query=runway+incursion&limit=10&offset=0&scope=all`
-  - **Response:** Full-text search across narratives and synopses with per-split pagination.
+- `GET /api/records/search?query=runway+incursion&limit=10&offset=0`
+  - **Response:** Full-text search across report text with pagination over the full collection.
 
 - `GET /api/records/filter?aircraftModel=B737-700&limit=10&offset=0`
   - **Response:** Reports matching all supplied named filters. The legacy `where` parameter accepts quoted equality clauses joined by `AND`.
 
-- `GET /api/records/rows?limit=10&offset=0&scope=train`
-  - **Response:** Sequential row browsing from a specified split.
+- `GET /api/records/rows?limit=10&offset=0`
+  - **Response:** Sequential browsing across the full collection.
 
 ---
 

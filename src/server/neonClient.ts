@@ -165,7 +165,7 @@ export function filterRecords(filters: ReportFilters | string, limit = 10, offse
     scope, limit, offset, matches });
 }
 
-export function getRows(limit = 10, offset = 0, scope = 'train') {
+export function getRows(limit = 10, offset = 0, scope = DEFAULT_SCOPE) {
   return queryReports({ type: 'rows', param: String(offset), scope, limit, offset });
 }
 

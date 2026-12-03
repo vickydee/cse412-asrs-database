@@ -12,6 +12,7 @@ import {
   DEFAULT_SCOPE,
 } from './neonClient.js';
 import { runAgentConversation } from './agent.js';
+import { describeChatError } from './chatErrors.js';
 
 const app = express();
 app.use(express.json());
@@ -95,7 +96,7 @@ app.get('/api/records/rows', async (req: Request, res: Response) => {
   try {
     const limit = req.query.limit ? parseInt(String(req.query.limit), 10) : 10;
     const offset = req.query.offset ? parseInt(String(req.query.offset), 10) : 0;
-    const scope = String(req.query.scope || 'train');
+    const scope = String(req.query.scope || DEFAULT_SCOPE);
 
     const result = await getRows(limit, offset, scope);
     res.json(result);
@@ -131,19 +132,20 @@ app.get('/api/records/acn/:acn', async (req: Request, res: Response) => {
 // Endpoint: Interactive Agent Chat
 app.post('/api/chat', async (req: Request, res: Response) => {
   try {
-    const { message, scope = DEFAULT_SCOPE, history = [] } = req.body || {};
+    const { message, history = [] } = req.body || {};
     if (!message || typeof message !== 'string' || !message.trim()) {
       res.status(400).json({ error: 'Message content is required.' });
       return;
     }
 
-    const response = await runAgentConversation(message, scope, history);
+    const response = await runAgentConversation(message, history);
     res.json(response);
   } catch (err: any) {
-    console.error('[Chat Error]', err instanceof Error ? err.name : 'Unknown error');
-    res.status(500).json({
+    const failure = describeChatError(err);
+    console.error('[Chat Error]', failure.message);
+    res.status(failure.status).json({
       error: 'Agent conversation failed',
-      message: err instanceof InvalidQuery ? err.message : 'The server could not complete the request.',
+      message: failure.message,
     });
   }
 });

@@ -12,7 +12,6 @@ import { DatasetItem, DatasetMetadata } from './types.js';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<'chat' | 'explorer'>('chat');
-  const [scope, setScope] = useState<string>('all');
   const [selectedReport, setSelectedReport] = useState<DatasetItem | null>(null);
   const [metadata, setMetadata] = useState<DatasetMetadata | null>(null);
 
@@ -37,17 +36,15 @@ export default function App() {
       <Header
         activeTab={activeTab}
         setActiveTab={setActiveTab}
-        scope={scope}
-        setScope={setScope}
         metadata={metadata}
         onRefreshMetadata={() => fetchMetadata(true)}
       />
 
       <main className="flex-1 min-h-0 flex flex-col overflow-hidden">
         {activeTab === 'chat' ? (
-          <ChatView scope={scope} onSelectReport={(item) => setSelectedReport(item)} />
+          <ChatView onSelectReport={(item) => setSelectedReport(item)} />
         ) : (
-          <DirectExplorer scope={scope} onSelectReport={(item) => setSelectedReport(item)} />
+          <DirectExplorer onSelectReport={(item) => setSelectedReport(item)} />
         )}
       </main>
 

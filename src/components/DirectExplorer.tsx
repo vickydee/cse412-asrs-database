@@ -16,7 +16,6 @@ import {
 } from 'lucide-react';
 
 interface DirectExplorerProps {
-  scope: string;
   onSelectReport: (item: DatasetItem) => void;
 }
 
@@ -55,23 +54,23 @@ const PRESETS: Preset[] = [
     desc: 'Exact match on Boeing 737-700 aircraft',
   },
   {
-    label: 'Browse: Train Rows',
+    label: 'Browse Reports',
     mode: 'rows',
     value: '0',
-    desc: 'Sequential sampling from train split',
+    desc: 'Browse all reports',
   },
 ];
 
 function downloadPage(records: DatasetItem[]) {
-  const columns = ['split', 'row_idx', 'acn_num_ACN', 'Time_Date', 'Place.1_State Reference',
+  const columns = ['acn_num_ACN', 'Time_Date', 'Place.1_State Reference',
     'Aircraft 1.2_Make Model Name', 'Assessments.1_Primary Problem', 'Report 1.2_Synopsis'];
   const cell = (value: unknown) => {
     const text = String(value ?? '');
     const escaped = /^[\s]*[=+@-]|^[\t\r\n]/.test(text) ? "'" + text : text;
     return '"' + escaped.replaceAll('"', '""') + '"';
   };
-  const data = records.map(({ row, split, row_idx }) =>
-    columns.map((key) => cell(key === 'split' ? split : key === 'row_idx' ? row_idx : row[key])).join(','));
+  const data = records.map(({ row }) =>
+    columns.map((key) => cell(row[key])).join(','));
   const url = URL.createObjectURL(new Blob([columns.map(cell).join(','), '\r\n', data.join('\r\n')],
     { type: 'text/csv;charset=utf-8' }));
   const link = document.createElement('a');
@@ -81,7 +80,7 @@ function downloadPage(records: DatasetItem[]) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export const DirectExplorer: React.FC<DirectExplorerProps> = ({ scope, onSelectReport }) => {
+export const DirectExplorer: React.FC<DirectExplorerProps> = ({ onSelectReport }) => {
   const [mode, setMode] = useState<QueryMode>('search');
   const [inputValue, setInputValue] = useState('runway incursion');
   const [limit, setLimit] = useState(10);
@@ -92,7 +91,6 @@ export const DirectExplorer: React.FC<DirectExplorerProps> = ({ scope, onSelectR
 
   
   const abortRef = useRef<AbortController | null>(null);
-  const firstRender = useRef(true);
 
 
   const startOffsetFor = (m: QueryMode, val: string): number =>
@@ -117,7 +115,6 @@ export const DirectExplorer: React.FC<DirectExplorerProps> = ({ scope, onSelectR
     try {
       let endpoint = '';
       const params = new URLSearchParams();
-      params.set('scope', scope);
       params.set('limit', String(targetLimit));
       params.set('offset', String(targetOffset));
 
@@ -137,7 +134,6 @@ export const DirectExplorer: React.FC<DirectExplorerProps> = ({ scope, onSelectR
         }
       } else if (targetMode === 'rows') {
         endpoint = '/api/records/rows';
-        params.set('scope', scope === 'all' ? 'train' : scope);
       } else if (targetMode === 'acn') {
         endpoint = `/api/records/acn/${encodeURIComponent(val)}`;
       }
@@ -206,19 +202,9 @@ export const DirectExplorer: React.FC<DirectExplorerProps> = ({ scope, onSelectR
   };
 
 
-  useEffect(() => {
-    if (firstRender.current) {
-      firstRender.current = false;
-      return;
-    }
-    if (queryResult) runFresh();
-  }, [scope]);
-
   useEffect(() => () => abortRef.current?.abort(), []);
 
-  const totalRows = queryResult?.perSplitResults
-    ? Object.values(queryResult.perSplitResults).reduce((sum, info) => sum + (info.totalRows ?? 0), 0)
-    : 0;
+  const totalRows = queryResult?.totalFound ?? 0;
 
   return (
     <div className="flex-1 min-h-0 flex flex-col max-w-6xl mx-auto w-full p-4 sm:p-6 overflow-hidden">
@@ -271,7 +257,7 @@ export const DirectExplorer: React.FC<DirectExplorerProps> = ({ scope, onSelectR
               }`}
             >
               <Layers className="w-3.5 h-3.5" />
-              <span>Sample Rows (/rows)</span>
+              <span>Browse Reports</span>
             </button>
           </div>
 
@@ -307,7 +293,7 @@ export const DirectExplorer: React.FC<DirectExplorerProps> = ({ scope, onSelectR
                   ? 'Enter filters, e.g. state=AZ&flightConditions=IMC'
                   : mode === 'acn'
                   ? 'Enter numeric ACN (e.g. 1574675)...'
-                  : 'Starting row offset index...'
+                  : 'Starting report offset...'
               }
               className="w-full bg-slate-950 border border-slate-800 focus:border-sky-500 rounded-xl px-4 py-2.5 text-sm text-slate-100 placeholder-slate-500 font-mono focus:outline-none focus:ring-1 focus:ring-sky-500 transition-all"
             />
@@ -348,7 +334,7 @@ export const DirectExplorer: React.FC<DirectExplorerProps> = ({ scope, onSelectR
             <Loader2 className="w-8 h-8 animate-spin text-sky-400" />
             <p className="text-sm">Querying NASA ASRS Database API endpoint...</p>
             <span className="text-xs text-slate-400">
-              Scope: {scope} • Limit: {limit} • Offset: {offset}
+              Page size: {limit} • Offset: {offset}
             </span>
           </div>
         )}
@@ -382,23 +368,6 @@ export const DirectExplorer: React.FC<DirectExplorerProps> = ({ scope, onSelectR
                 )}
               </div>
 
-              {/* Per-split Breakdown */}
-              {queryResult.perSplitResults && (
-                <div className="flex items-center gap-2 text-[11px] font-mono">
-                  {Object.entries(queryResult.perSplitResults).map(([s, info]) => (
-                    <span
-                      key={s}
-                      className={`px-2 py-0.5 rounded border ${
-                        info.error
-                          ? 'bg-rose-950/40 border-rose-800 text-rose-400'
-                          : 'bg-slate-950 border-slate-800 text-slate-300'
-                      }`}
-                    >
-                      {s}: {info.count} rows {info.totalRows !== undefined ? `of ${info.totalRows}` : ''}
-                    </span>
-                  ))}
-                </div>
-              )}
             </div>
 
             {queryResult.warnings && queryResult.warnings.length > 0 && (
@@ -434,7 +403,7 @@ export const DirectExplorer: React.FC<DirectExplorerProps> = ({ scope, onSelectR
               <div className="space-y-3">
                 {queryResult.records.map((item, idx) => (
                   <IncidentCard
-                    key={`${item.split}-${item.row.acn_num_ACN || item.row_idx}-${idx}`}
+                    key={`${item.row.acn_num_ACN}-${idx}`}
                     item={item}
                     onSelect={onSelectReport}
                   />

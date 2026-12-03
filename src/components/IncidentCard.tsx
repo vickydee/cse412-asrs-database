@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { DatasetItem } from '../types.js';
-import { formatTimeDate, getSplitBadgeColor, truncateText } from '../utils/formatters.js';
+import { formatTimeDate, truncateText } from '../utils/formatters.js';
 import { Plane, Calendar, MapPin, ChevronDown, ChevronUp, ExternalLink, AlertTriangle, ShieldAlert } from 'lucide-react';
 
 interface IncidentCardProps {
@@ -10,7 +10,7 @@ interface IncidentCardProps {
 
 export const IncidentCard: React.FC<IncidentCardProps> = ({ item, onSelect }) => {
   const [expanded, setExpanded] = useState(false);
-  const { row, split, row_idx, truncated_cells } = item;
+  const { row, truncated_cells } = item;
 
   const acn = row.acn_num_ACN || 'Unknown ACN';
   const synopsis = row['Report 1.2_Synopsis'] || 'No synopsis available.';
@@ -32,9 +32,6 @@ export const IncidentCard: React.FC<IncidentCardProps> = ({ item, onSelect }) =>
           <div className="flex items-center gap-2 flex-wrap">
             <span className="text-xs font-mono font-bold text-sky-400 bg-sky-950/50 border border-sky-800/40 px-2.5 py-1 rounded-md">
               ACN {acn}
-            </span>
-            <span className={`text-[11px] px-2 py-0.5 rounded-full border font-medium ${getSplitBadgeColor(split)}`}>
-              {split} #{row_idx}
             </span>
             {anomaly && (
               <span className="text-[11px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">

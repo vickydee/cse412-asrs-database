@@ -5,8 +5,6 @@ import { Plane, Database, ExternalLink, Bot, Search, Info, CheckCircle2, AlertCi
 interface HeaderProps {
   activeTab: 'chat' | 'explorer';
   setActiveTab: (tab: 'chat' | 'explorer') => void;
-  scope: string;
-  setScope: (scope: string) => void;
   metadata: DatasetMetadata | null;
   onRefreshMetadata: () => void;
 }
@@ -14,8 +12,6 @@ interface HeaderProps {
 export const Header: React.FC<HeaderProps> = ({
   activeTab,
   setActiveTab,
-  scope,
-  setScope,
   metadata,
   onRefreshMetadata,
 }) => {
@@ -49,7 +45,7 @@ export const Header: React.FC<HeaderProps> = ({
             </div>
           </div>
 
-          {/* Controls: Mode Switcher & Scope Selector */}
+          {/* View controls */}
           <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
             
             {/* View Mode Toggle */}
@@ -78,34 +74,11 @@ export const Header: React.FC<HeaderProps> = ({
               </button>
             </div>
 
-            {/* Scope Selector */}
-            <div className="flex items-center gap-1.5 bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1 text-xs">
-              <span className="text-slate-400 font-medium">Scope:</span>
-              <select
-                value={scope}
-                onChange={(e) => setScope(e.target.value)}
-                className="bg-transparent text-slate-200 font-semibold focus:outline-none cursor-pointer"
-              >
-                <option value="all" className="bg-slate-900 text-slate-200">
-                  All splits (default)
-                </option>
-                <option value="train" className="bg-slate-900 text-slate-200">
-                  Train (~38.7k)
-                </option>
-                <option value="validation" className="bg-slate-900 text-slate-200">
-                  Validation (~4.3k)
-                </option>
-                <option value="test" className="bg-slate-900 text-slate-200">
-                  Test (~4.8k)
-                </option>
-              </select>
-            </div>
-
             {/* Dataset Metadata Badge */}
             <button
               onClick={() => setShowMetaModal(true)}
               className="flex items-center gap-1.5 text-xs text-slate-300 hover:text-white px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800/80 border border-slate-800 transition-colors"
-              title="View Dataset Schema & Splits Metadata"
+              title="View Dataset Status"
             >
               {isHealthy ? (
                 <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
@@ -156,32 +129,9 @@ export const Header: React.FC<HeaderProps> = ({
                 <span className="font-mono text-slate-200">{metadata?.config || 'default'}</span>
               </div>
               <div className="flex justify-between py-1 border-b border-slate-800/60">
-                <span className="text-slate-400">Verified Splits:</span>
-                <span className="font-mono text-slate-200">
-                  {metadata?.splits?.join(', ') || 'train, validation, test'}
-                </span>
-              </div>
-              <div className="flex justify-between py-1 border-b border-slate-800/60">
                 <span className="text-slate-400">Total Records:</span>
                 <span className="font-bold text-slate-100">{totalCount} incident reports</span>
               </div>
-              {metadata?.splitSizes && (
-                <div className="p-3 bg-slate-950/70 rounded-lg border border-slate-800 space-y-1">
-                  <span className="font-semibold text-slate-300 block mb-1">Split Breakdown:</span>
-                  <div className="flex justify-between text-slate-400">
-                    <span>• Train:</span>
-                    <span>{metadata.splitSizes.train?.num_rows?.toLocaleString() || '38,655'} rows</span>
-                  </div>
-                  <div className="flex justify-between text-slate-400">
-                    <span>• Validation:</span>
-                    <span>{metadata.splitSizes.validation?.num_rows?.toLocaleString() || '4,295'} rows</span>
-                  </div>
-                  <div className="flex justify-between text-slate-400">
-                    <span>• Test:</span>
-                    <span>{metadata.splitSizes.test?.num_rows?.toLocaleString() || '4,773'} rows</span>
-                  </div>
-                </div>
-              )}
               <div className="p-3 bg-slate-950/70 rounded-lg border border-slate-800 space-y-1">
                 <span className="font-semibold text-slate-300 block mb-1">Viewer API Capabilities:</span>
                 <div className="flex gap-2 flex-wrap">
