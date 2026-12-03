@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { FILTER_NAMES, filterValidationMessage, type FilterName, type FilterOptions, type ReportFilters } from '../reportFilters.js';
+import { dateRangeLabel, isReportMonth, monthInputValue } from '../reportDates.js';
+import { useReportDateBounds } from './useReportDateBounds.js';
 
 const groups: Array<{ title: string; help: string; fields: Array<{
   name: FilterName; label: string; placeholder?: string; kind?: 'month' | 'number'; suggestions?: boolean;
@@ -34,9 +36,10 @@ const groups: Array<{ title: string; help: string; fields: Array<{
   ] },
 ];
 
-export function ReportFilterForm({ filters, onChange, onSubmit, loading }: {
-  filters: ReportFilters; onChange: (filters: ReportFilters) => void; onSubmit: () => void; loading: boolean;
+export function ReportFilterForm({ filters, onChange, onSubmit, loading, dataVersion = 0 }: {
+  filters: ReportFilters; onChange: (filters: ReportFilters) => void; onSubmit: () => void; loading: boolean; dataVersion?: number;
 }) {
+  const dates = useReportDateBounds(dataVersion);
   const [options, setOptions] = useState<FilterOptions>({});
   const [suggestionError, setSuggestionError] = useState(false);
   useEffect(() => {
@@ -51,7 +54,9 @@ export function ReportFilterForm({ filters, onChange, onSubmit, loading }: {
   }, []);
 
   const active = FILTER_NAMES.filter((name) => filters[name]?.trim()).length;
-  const validation = filterValidationMessage(filters);
+  const usesDate = Boolean(filters.month || filters.monthFrom || filters.monthTo);
+  const validation = filterValidationMessage(filters, dates.bounds)
+    || (usesDate && !dates.bounds ? 'Wait for the date limits to load, or retry if they are unavailable.' : undefined);
   return (
     <form onSubmit={(event) => { event.preventDefault(); if (!validation) onSubmit(); }} className="space-y-4">
       <div className="text-sm text-slate-300 space-y-1">
@@ -65,6 +70,11 @@ export function ReportFilterForm({ filters, onChange, onSubmit, loading }: {
           <fieldset key={group.title} className="min-w-0 rounded-xl border border-slate-700 bg-slate-950/40 p-3 space-y-3">
             <legend className="px-1 text-sm font-semibold text-sky-300">{group.title}</legend>
             <p className="text-xs text-slate-400">{group.help}</p>
+            {group.title === 'Reports' && <p id="filter-date-limits" role="status" className="text-xs text-sky-300">
+              {dates.bounds ? dates.bounds.minMonth ? `Available event months: ${dateRangeLabel(dates.bounds)}.` : dateRangeLabel(dates.bounds)
+                : dates.error ? 'Date limits could not load. Other filters are still available.' : 'Loading event month limits…'}
+              {(dates.error || dates.bounds) && <button type="button" onClick={dates.retry} className="ml-2 underline">Refresh date limits</button>}
+            </p>}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {group.fields.map((field) => {
                 const raw = filters[field.name] || '';
@@ -74,8 +84,14 @@ export function ReportFilterForm({ filters, onChange, onSubmit, loading }: {
                     <label htmlFor={`filter-${field.name}`} className="block text-xs font-medium text-slate-300">{field.label}</label>
                     <input id={`filter-${field.name}`} name={field.name}
                       type={field.kind === 'month' ? 'month' : 'text'}
-                      min={field.kind === 'month' ? '0001-01' : undefined}
-                      max={field.kind === 'month' ? '9999-12' : undefined}
+                      min={field.kind === 'month' ? monthInputValue(field.name === 'monthTo' && isReportMonth(filters.monthFrom || '')
+                        && filters.monthFrom! > (dates.bounds?.minMonth || '') && filters.monthFrom! <= (dates.bounds?.maxMonth || '999912')
+                        ? filters.monthFrom : dates.bounds?.minMonth) : undefined}
+                      max={field.kind === 'month' ? monthInputValue(field.name === 'monthFrom' && isReportMonth(filters.monthTo || '')
+                        && filters.monthTo! < (dates.bounds?.maxMonth || '999912') && filters.monthTo! >= (dates.bounds?.minMonth || '')
+                        ? filters.monthTo : dates.bounds?.maxMonth) : undefined}
+                      disabled={field.kind === 'month' && !dates.bounds?.minMonth}
+                      aria-describedby={field.kind === 'month' ? 'filter-date-limits' : undefined}
                       inputMode={field.kind === 'number' ? 'numeric' : undefined}
                       pattern={field.kind === 'number' ? '[0-9]{1,32}' : undefined}
                       maxLength={field.kind === 'number' ? 32 : field.name === 'state' ? 2 : 500}

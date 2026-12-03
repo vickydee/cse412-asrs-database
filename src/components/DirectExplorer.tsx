@@ -277,7 +277,7 @@ export const DirectExplorer: React.FC<DirectExplorerProps> = ({ onSelectReport, 
           onReportSaved(item);
           void executeQuery('acn', item.row.acn_num_ACN, 0);
         }} /> : mode === 'filter' ? (
-          <ReportFilterForm filters={filters} loading={loading} onSubmit={runFresh}
+          <ReportFilterForm filters={filters} loading={loading} onSubmit={runFresh} dataVersion={dataVersion}
             onChange={(value) => { setFilters(value); clearResults(); }} />
         ) : (
         <div className="flex gap-2">

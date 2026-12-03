@@ -2,6 +2,7 @@ import express, { type Request, type Response, type NextFunction } from 'express
 import {
   getDatasetMetadata,
   getFilterOptions,
+  getReportDateBounds,
   searchRecords,
   filterRecords,
   getRows,
@@ -70,6 +71,12 @@ app.get('/api/records/search', async (req: Request, res: Response) => {
       message: err instanceof InvalidQuery ? err.message : 'The server could not complete the request.',
     });
   }
+});
+
+app.get('/api/records/date-bounds', async (_req, res) => {
+  res.set('Cache-Control', 'no-store');
+  try { res.json(await getReportDateBounds()); }
+  catch { res.status(503).json({ error: 'Report date limits are unavailable. Please try again.' }); }
 });
 
 app.get('/api/records/filter-options', async (_req, res) => {

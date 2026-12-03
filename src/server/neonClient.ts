@@ -1,6 +1,8 @@
 import { neon } from '@neondatabase/serverless';
 import type { ASRSRow, DatasetMetadata, QueryResult } from '../types.js';
 import { FILTER_NAMES, filterValidationMessage, type ReportFilters, type FilterOptions } from '../reportFilters.js';
+import { reportMonthValidation, type ReportDateBounds } from '../reportDates.js';
+import { REPORT_DATE_BOUNDS_SQL } from './reportDates.js';
 export { FILTER_NAMES, type ReportFilters } from '../reportFilters.js';
 
 export const DATASET = 'NASA ASRS reports';
@@ -193,7 +195,7 @@ export function searchRecords(query: string, limit = 10, offset = 0, scope = DEF
   return queryReports({ type: 'search', param, scope, limit, offset });
 }
 
-export function filterRecords(filters: ReportFilters | string, limit = 10, offset = 0, scope = DEFAULT_SCOPE) {
+export async function filterRecords(filters: ReportFilters | string, limit = 10, offset = 0, scope = DEFAULT_SCOPE) {
   if (typeof filters !== 'string') {
     filters = Object.fromEntries(Object.entries(filters).map(([key, value]) => [key, value?.trim()]));
     const error = filterValidationMessage(filters);
@@ -206,8 +208,27 @@ export function filterRecords(filters: ReportFilters | string, limit = 10, offse
   if (!matches.length || matches.some(({ value }) => value.length > 500)) {
     throw new InvalidQuery('Provide at least one filter with a value up to 500 characters.');
   }
+  const months = matches.filter(match => 'filter' in match
+    ? ['month', 'monthFrom', 'monthTo'].includes(match.filter) : match.field === 'Time_Date');
+  if (months.length) {
+    for (const { value } of months) {
+      const error = reportMonthValidation(value);
+      if (error) throw new InvalidQuery(error);
+    }
+    const bounds = await getReportDateBounds();
+    if (!bounds.minMonth) throw new InvalidQuery('There are no dated reports to filter yet.');
+    for (const { value } of months) {
+      const error = reportMonthValidation(value, bounds);
+      if (error) throw new InvalidQuery(error);
+    }
+  }
   return queryReports({ type: 'filter', param: typeof filters === 'string' ? filters : JSON.stringify(filters),
     scope, limit, offset, matches });
+}
+
+export async function getReportDateBounds(): Promise<ReportDateBounds> {
+  const [bounds] = await database().query(REPORT_DATE_BOUNDS_SQL);
+  return { minMonth: bounds.minMonth, maxMonth: bounds.maxMonth };
 }
 
 export async function getFilterOptions(): Promise<FilterOptions> {
@@ -255,7 +276,14 @@ export async function getDatasetMetadata(): Promise<DatasetMetadata> {
 export async function countReportsByPrimaryProblem(state?: string, month?: string, scope = DEFAULT_SCOPE, limit = 10) {
   const splits = selectedSplits(scope);
   if (state && !/^[a-z]{2}$/i.test(state)) throw new InvalidQuery('State must be a two-letter code.');
-  if (month && !/^\d{4}(0[1-9]|1[0-2])$/.test(month)) throw new InvalidQuery('Month must be YYYYMM.');
+  const monthError = reportMonthValidation(month);
+  if (monthError) throw new InvalidQuery(monthError);
+  if (month) {
+    const bounds = await getReportDateBounds();
+    if (!bounds.minMonth) throw new InvalidQuery('There are no dated reports to filter yet.');
+    const rangeError = reportMonthValidation(month, bounds);
+    if (rangeError) throw new InvalidQuery(rangeError);
+  }
   const sql = database();
   const maxRows = Number.isSafeInteger(limit) ? Math.max(1, Math.min(limit, 100)) : 10;
   const rows = await sql`

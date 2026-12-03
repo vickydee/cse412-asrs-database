@@ -5,6 +5,9 @@ import { after, before, test } from 'node:test';
 import { neonConfig } from '@neondatabase/serverless';
 import { PGlite } from '@electric-sql/pglite';
 import app from '../api/index.js';
+import { countReportsByPrimaryProblem } from '../src/server/neonClient.js';
+import { filterValidationMessage } from '../src/reportFilters.js';
+import { validateReportDraft } from '../src/reportEditor.js';
 
 let server: Server;
 let baseUrl: string;
@@ -181,6 +184,7 @@ test('browsing and agent tools use the full collection and omit source locations
     assert.deepEqual(queries[0].params.slice(-2), ['1', '7']);
     assert.deepEqual(queries[1].params.slice(-2), ['1', '7']);
     assert.equal(modelRequests.length, 2);
+    assert.ok(modelRequests[0].tools.some((tool: any) => tool.function.name === 'getReportDateBounds'));
     for (const tool of modelRequests[0].tools) {
       assert.ok(!('scope' in tool.function.parameters.properties));
     }
@@ -303,6 +307,33 @@ test('guided filters execute correctly in PostgreSQL', async (t) => {
       assert.deepEqual(options.state, ['AZ', 'CA']);
       assert.deepEqual(options.aircraftModel, ['A320', 'B737-700']);
       assert.deepEqual(options.primaryProblem, ['Human Factors', 'Weather']);
+    });
+    await t.test('date limits use valid stored months, include both ends, and refresh after data changes', async () => {
+      const response = await fetch(`${baseUrl}/api/records/date-bounds`);
+      assert.equal(response.status, 200);
+      assert.equal(response.headers.get('cache-control'), 'no-store');
+      const bounds = await response.json();
+      assert.deepEqual(bounds, { minMonth: '201807', maxMonth: '201810' });
+      assert.deepEqual(acns(await filter({ month: '201807' })), ['9']);
+      assert.deepEqual(acns(await filter({ month: '201810' })), ['20']);
+      assert.equal(filterValidationMessage({ monthFrom: '201807', monthTo: '201810' }, bounds), undefined);
+      assert.equal(validateReportDraft({ acn_num_ACN: '1', Time_Date: '201807' }, bounds), undefined);
+      assert.match(validateReportDraft({ acn_num_ACN: '1', Time_Date: '201806' }, bounds)!, /July 2018 through October 2018/);
+      for (const params of [{ month: '201806' }, { monthFrom: '201811' }, { monthTo: '201806' },
+        { where: `"Time_Date"='201811'` }, { month: '000001' }] as Array<Record<string, string>>) {
+        const denied = await fetch(`${baseUrl}/api/records/filter?${new URLSearchParams(params)}`);
+        assert.equal(denied.status, 400);
+      }
+      await assert.rejects(countReportsByPrimaryProblem(undefined, '201811'), /July 2018 through October 2018/);
+      await db.exec(`INSERT INTO asrs_erd.report (acn, source_split, event_yyyymm) VALUES
+        ('101','train',NULL), ('102','train',''), ('103','train','unknown'), ('104','train','201813'),
+        ('105','train','000001'), ('106','train','20180101'), ('107','train','201701'), ('108','manual','202012');`);
+      assert.deepEqual(await (await fetch(`${baseUrl}/api/records/date-bounds`)).json(), { minMonth: '201701', maxMonth: '202012' });
+      await db.exec('DELETE FROM asrs_erd.aircraft; DELETE FROM asrs_erd.environment; DELETE FROM asrs_erd.place; DELETE FROM asrs_erd.event; DELETE FROM asrs_erd.report;');
+      assert.deepEqual(await (await fetch(`${baseUrl}/api/records/date-bounds`)).json(), { minMonth: null, maxMonth: null });
+      const noDates = await fetch(`${baseUrl}/api/records/filter?month=201808`);
+      assert.equal(noDates.status, 400);
+      assert.match((await noDates.json()).message, /no dated reports/i);
     });
   } finally {
     neonConfig.fetchFunction = savedFetch;

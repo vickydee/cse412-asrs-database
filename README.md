@@ -305,6 +305,25 @@ AeroSafety includes built-in REST endpoints:
   - **Response:** Complete report by numeric Accession Number, including a `revision`
     used to prevent overwriting a newer version.
 
+- `GET /api/records/date-bounds`
+  - **Response:** `{ "minMonth": "YYYYMM", "maxMonth": "YYYYMM" }`, calculated
+    from valid `asrs_erd.report.event_yyyymm` values. Both are `null` when there are
+    no dated reports. Blank values, invalid months, year zero, and malformed dates
+    do not set the range. The response is not cached.
+
+Filter, Add Report, and Edit Report date pickers show and enforce this inclusive
+range. The API also checks date filters, aggregate queries, and submitted report
+months against the current limits. Typed dates outside the range are rejected with
+the allowed months, rather than silently changed. The chatbot can retrieve coverage
+with `getReportDateBounds`. Forms refresh limits after local writes and provide a
+Refresh date limits control for changes made elsewhere.
+
+When no dated reports exist, date filtering is unavailable and the first dated
+insert establishes coverage. Once dates exist, extending coverage requires importing
+or correcting the data directly in the database and synchronizing its physical copy.
+While date limits are loading or unavailable, date inputs are disabled; other filters
+remain usable, and the form provides a retry control. Report-number bounds are unchanged.
+
 - `POST /api/records`
   - **Body:** `{ "fields": { "acn_num_ACN": "987654321", "Time_Date": "202611", "Report 1.2_Synopsis": "Example" } }`
   - **Response:** HTTP 201 with `{ "record": ... }`. Duplicate report numbers return 409.

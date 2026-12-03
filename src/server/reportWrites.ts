@@ -1,6 +1,8 @@
 import { Client } from '@neondatabase/serverless';
 import { validateReportDraft, type ReportDraft } from '../reportEditor.js';
 import type { DatasetItem } from '../types.js';
+import { REPORT_DATE_BOUNDS_SQL } from './reportDates.js';
+import { reportMonthValidation } from '../reportDates.js';
 
 export class ReportWriteError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -45,6 +47,11 @@ export async function writeReport(request: WriteRequest): Promise<DatasetItem | 
     await client.query('BEGIN');
     transactionStarted = true;
     await client.query("SET LOCAL statement_timeout = '15s'");
+    if (action !== 'delete' && fields?.Time_Date) {
+      const { rows: [bounds] } = await client.query(REPORT_DATE_BOUNDS_SQL);
+      const error = reportMonthValidation(fields.Time_Date, bounds);
+      if (error) throw new ReportWriteError(400, error);
+    }
     let payload: Record<string, unknown>;
     let source: { source_split: string; source_row: string | null };
     if (action === 'create') {

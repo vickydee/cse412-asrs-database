@@ -46,6 +46,9 @@ test('public report CRUD uses the supplied schema and atomic transactions', asyn
   let record: any;
   let eventId: any;
   try {
+    await t.test('an empty database has no invented date limits', async () => {
+      assert.deepEqual(await (await fetch(base + '/api/records/date-bounds')).json(), { minMonth: null, maxMonth: null });
+    });
     await t.test('create populates related tables and is immediately readable and filterable', async () => {
       ({ record } = await request('POST', '/api/records', { fields }, 201));
       assert.match(record.revision, /^[a-f0-9]{32}$/);
@@ -73,6 +76,16 @@ test('public report CRUD uses the supplied schema and atomic transactions', asyn
       await request('DELETE', path, {}, 400);
       await request('DELETE', '/api/records/acn/999', { revision: record.revision }, 404);
       assert.equal((await scalar('SELECT count(*)::int AS n FROM asrs.source_report')).n, 1);
+    });
+    await t.test('create and edit enforce live month limits without partial writes', async () => {
+      assert.deepEqual(await (await fetch(base + '/api/records/date-bounds')).json(), { minMonth: '202611', maxMonth: '202611' });
+      for (const month of ['202610', '202612', '000001']) {
+        await request('POST', '/api/records', { fields: { ...fields, acn_num_ACN: '777', Time_Date: month } }, 400);
+        await request('PATCH', path, { fields: { ...fields, Time_Date: month }, revision: record.revision }, 400);
+      }
+      assert.equal((await scalar('SELECT count(*)::int AS n FROM asrs.source_report')).n, 1);
+      assert.equal((await scalar('SELECT event_yyyymm FROM asrs_erd.report')).event_yyyymm, '202611');
+      assert.equal((await scalar('SELECT md5(payload::text) AS revision FROM asrs.source_report')).revision, record.revision);
     });
     await t.test('update keeps IDs, components, people, unknown payload fields and child events', async () => {
       // Model an imported report, whose provenance must survive editing.
@@ -138,6 +151,7 @@ test('public report CRUD uses the supplied schema and atomic transactions', asyn
       }
       assert.ok((await scalar('SELECT count(*)::int AS n FROM asrs_erd.contributing_factor')).n > 0);
       assert.equal((await (await fetch(base + path)).json()).records.length, 0);
+      assert.deepEqual(await (await fetch(base + '/api/records/date-bounds')).json(), { minMonth: null, maxMonth: null });
       await request('DELETE', path, { revision: record.revision }, 404);
     });
   } finally {
