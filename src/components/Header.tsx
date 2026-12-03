@@ -17,7 +17,7 @@ export const Header: React.FC<HeaderProps> = ({
 }) => {
   const [showMetaModal, setShowMetaModal] = useState(false);
 
-  const totalCount = metadata?.totalRows ? metadata.totalRows.toLocaleString() : '47,723';
+  const totalCount = metadata?.totalRows != null ? metadata.totalRows.toLocaleString() : '—';
   const isHealthy = metadata?.status === 'ready';
 
   return (

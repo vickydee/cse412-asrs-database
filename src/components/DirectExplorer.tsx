@@ -2,26 +2,28 @@ import React, { useState, useEffect, useRef } from 'react';
 import { DatasetItem, QueryResult } from '../types.js';
 import { IncidentCard } from './IncidentCard.js';
 import { ReportFilterForm } from './ReportFilterForm.js';
+import { ReportEditor } from './ReportEditor.js';
 import { FILTER_NAMES, filterValidationMessage, parseFilters, serializeFilters, type ReportFilters } from '../reportFilters.js';
 import {
   Search,
   Filter,
-  Layers,
+  Plus,
   Hash,
   ChevronLeft,
   ChevronRight,
   AlertTriangle,
   Loader2,
   Database,
-  Info,
   Sparkles,
 } from 'lucide-react';
 
 interface DirectExplorerProps {
   onSelectReport: (item: DatasetItem) => void;
+  onReportSaved: (item: DatasetItem) => void;
+  dataVersion: number;
 }
 
-type QueryMode = 'search' | 'filter' | 'rows' | 'acn';
+type QueryMode = 'filter' | 'acn' | 'insert';
 
 interface Preset {
   label: string;
@@ -36,12 +38,6 @@ const PRESETS: Preset[] = [
     mode: 'acn',
     value: '1574675',
     desc: 'B737-700 SNA crossing restriction issue (August 2018)',
-  },
-  {
-    label: 'Topic: Runway Incursions',
-    mode: 'search',
-    value: 'runway incursion',
-    desc: 'Search reports across narratives and synopsis for incursions',
   },
   {
     label: 'Filter: IMC in Arizona',
@@ -60,12 +56,6 @@ const PRESETS: Preset[] = [
     mode: 'filter',
     value: 'acnFrom=1570000&acnTo=1580000',
     desc: 'Report numbers from 1,570,000 through 1,580,000, inclusive',
-  },
-  {
-    label: 'Browse Reports',
-    mode: 'rows',
-    value: '0',
-    desc: 'Browse all reports',
   },
 ];
 
@@ -88,9 +78,10 @@ function downloadPage(records: DatasetItem[]) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export const DirectExplorer: React.FC<DirectExplorerProps> = ({ onSelectReport }) => {
-  const [mode, setMode] = useState<QueryMode>('search');
-  const [inputValue, setInputValue] = useState('runway incursion');
+export const DirectExplorer: React.FC<DirectExplorerProps> = ({ onSelectReport, onReportSaved, dataVersion }) => {
+  const [mode, setMode] = useState<QueryMode>('filter');
+  const [inputValue, setInputValue] = useState('');
+  const [saving, setSaving] = useState(false);
   const [filters, setFilters] = useState<ReportFilters>({});
   const [limit, setLimit] = useState(10);
   const [offset, setOffset] = useState(0);
@@ -101,9 +92,6 @@ export const DirectExplorer: React.FC<DirectExplorerProps> = ({ onSelectReport }
   
   const abortRef = useRef<AbortController | null>(null);
 
-
-  const startOffsetFor = (m: QueryMode, val: string): number =>
-    m === 'rows' ? Math.max(0, parseInt(val, 10) || 0) : 0;
 
   const executeQuery = async (
     targetMode: QueryMode = mode,
@@ -116,7 +104,7 @@ export const DirectExplorer: React.FC<DirectExplorerProps> = ({ onSelectReport }
       const validation = filterValidationMessage(parseFilters(val));
       if (validation) { setError(validation); return; }
     }
-    if (!val && targetMode !== 'rows') return;
+    if (!val || targetMode === 'insert') return;
 
     abortRef.current?.abort();
     const controller = new AbortController();
@@ -131,18 +119,13 @@ export const DirectExplorer: React.FC<DirectExplorerProps> = ({ onSelectReport }
       params.set('limit', String(targetLimit));
       params.set('offset', String(targetOffset));
 
-      if (targetMode === 'search') {
-        endpoint = '/api/records/search';
-        params.set('query', val);
-      } else if (targetMode === 'filter') {
+      if (targetMode === 'filter') {
         endpoint = '/api/records/filter';
         const selected = new URLSearchParams(val);
         for (const name of FILTER_NAMES) {
           const value = selected.get(name);
           if (value) params.set(name, value);
         }
-      } else if (targetMode === 'rows') {
-        endpoint = '/api/records/rows';
       } else if (targetMode === 'acn') {
         endpoint = `/api/records/acn/${encodeURIComponent(val)}`;
       }
@@ -167,9 +150,8 @@ export const DirectExplorer: React.FC<DirectExplorerProps> = ({ onSelectReport }
 
   const runFresh = () => {
     const value = mode === 'filter' ? serializeFilters(filters) : inputValue;
-    const start = startOffsetFor(mode, value);
-    setOffset(start);
-    executeQuery(mode, value, start, limit);
+    setOffset(0);
+    executeQuery(mode, value, 0, limit);
   };
 
   const clearResults = () => {
@@ -182,7 +164,7 @@ export const DirectExplorer: React.FC<DirectExplorerProps> = ({ onSelectReport }
   };
 
   const switchMode = (newMode: QueryMode, defaultValue: string) => {
-    abortRef.current?.abort();
+    clearResults();
     setMode(newMode);
     setInputValue(defaultValue);
     setOffset(0);
@@ -192,12 +174,11 @@ export const DirectExplorer: React.FC<DirectExplorerProps> = ({ onSelectReport }
   };
 
   const handleApplyPreset = (preset: Preset) => {
-    const start = startOffsetFor(preset.mode, preset.value);
     setMode(preset.mode);
     setInputValue(preset.value);
     if (preset.mode === 'filter') setFilters(parseFilters(preset.value));
-    setOffset(start);
-    executeQuery(preset.mode, preset.value, start, limit);
+    setOffset(0);
+    executeQuery(preset.mode, preset.value, 0, limit);
   };
 
   const handleNextPage = () => {
@@ -215,14 +196,16 @@ export const DirectExplorer: React.FC<DirectExplorerProps> = ({ onSelectReport }
   const handleLimitChange = (newLim: number) => {
     setLimit(newLim);
     if (queryResult) {
-      const start = startOffsetFor(mode, inputValue);
-      setOffset(start);
-      executeQuery(mode, mode === 'filter' ? serializeFilters(filters) : inputValue, start, newLim);
+      setOffset(0);
+      executeQuery(mode, mode === 'filter' ? serializeFilters(filters) : inputValue, 0, newLim);
     }
   };
 
 
   useEffect(() => () => abortRef.current?.abort(), []);
+  useEffect(() => {
+    if (queryResult) { setOffset(0); void executeQuery(mode, mode === 'filter' ? serializeFilters(filters) : inputValue, 0); }
+  }, [dataVersion]);
 
   const totalRows = queryResult?.totalFound ?? 0;
 
@@ -236,17 +219,7 @@ export const DirectExplorer: React.FC<DirectExplorerProps> = ({ onSelectReport }
         <div className="flex items-center justify-between flex-wrap gap-2">
           <div className="flex flex-wrap p-0.5 rounded-lg bg-slate-950 border border-slate-800 text-xs">
             <button
-              onClick={() => switchMode('search', 'runway incursion')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md font-medium transition-colors ${
-                mode === 'search'
-                  ? 'bg-sky-600 text-white'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              <Search className="w-3.5 h-3.5" />
-              <span>Text Search</span>
-            </button>
-            <button
+              disabled={saving}
               onClick={() => switchMode('filter', '')}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md font-medium transition-colors ${
                 mode === 'filter'
@@ -258,6 +231,7 @@ export const DirectExplorer: React.FC<DirectExplorerProps> = ({ onSelectReport }
               <span>Filter Reports</span>
             </button>
             <button
+              disabled={saving}
               onClick={() => switchMode('acn', '1574675')}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md font-medium transition-colors ${
                 mode === 'acn'
@@ -269,19 +243,20 @@ export const DirectExplorer: React.FC<DirectExplorerProps> = ({ onSelectReport }
               <span>ACN Lookup</span>
             </button>
             <button
-              onClick={() => switchMode('rows', '0')}
+              disabled={saving}
+              onClick={() => switchMode('insert', '')}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md font-medium transition-colors ${
-                mode === 'rows'
+                mode === 'insert'
                   ? 'bg-sky-600 text-white'
                   : 'text-slate-400 hover:text-slate-200'
               }`}
             >
-              <Layers className="w-3.5 h-3.5" />
-              <span>Browse Reports</span>
+              <Plus className="w-3.5 h-3.5" />
+              <span>Add Report</span>
             </button>
           </div>
 
-          <div className="flex items-center gap-2 text-xs text-slate-400">
+          {mode !== 'insert' && <div className="flex items-center gap-2 text-xs text-slate-400">
             <span>Page size:</span>
             <select
               value={limit}
@@ -293,11 +268,15 @@ export const DirectExplorer: React.FC<DirectExplorerProps> = ({ onSelectReport }
               <option value="20">20</option>
               <option value="50">50</option>
             </select>
-          </div>
+          </div>}
         </div>
 
         {/* Input Bar */}
-        {mode === 'filter' ? (
+        {mode === 'insert' ? <ReportEditor onBusyChange={setSaving} onSaved={item => {
+          switchMode('acn', item.row.acn_num_ACN);
+          onReportSaved(item);
+          void executeQuery('acn', item.row.acn_num_ACN, 0);
+        }} /> : mode === 'filter' ? (
           <ReportFilterForm filters={filters} loading={loading} onSubmit={runFresh}
             onChange={(value) => { setFilters(value); clearResults(); }} />
         ) : (
@@ -310,13 +289,8 @@ export const DirectExplorer: React.FC<DirectExplorerProps> = ({ onSelectReport }
               onKeyDown={(e) => {
                 if (e.key === 'Enter') runFresh();
               }}
-              placeholder={
-                mode === 'search'
-                  ? 'Enter keyword (e.g. bird strike, severe turbulence, runway incursion)...'
-                  : mode === 'acn'
-                  ? 'Enter numeric ACN (e.g. 1574675)...'
-                  : 'Starting report offset...'
-              }
+              aria-label="Look up report number"
+              placeholder="Enter numeric ACN (e.g. 1574675)..."
               className="w-full bg-slate-950 border border-slate-800 focus:border-sky-500 rounded-xl px-4 py-2.5 text-sm text-slate-100 placeholder-slate-500 font-mono focus:outline-none focus:ring-1 focus:ring-sky-500 transition-all"
             />
           </div>
@@ -332,7 +306,7 @@ export const DirectExplorer: React.FC<DirectExplorerProps> = ({ onSelectReport }
         )}
 
         {/* Preset Query Chips */}
-        <div className="flex items-center gap-2 overflow-x-auto pb-1 text-xs">
+        {mode !== 'insert' && <div className="flex items-center gap-2 overflow-x-auto pb-1 text-xs">
           <span className="text-slate-400 font-semibold uppercase text-[10px] shrink-0 flex items-center gap-1">
             <Sparkles className="w-3 h-3 text-sky-400" />
             Presets:
@@ -347,7 +321,7 @@ export const DirectExplorer: React.FC<DirectExplorerProps> = ({ onSelectReport }
               {p.label}
             </button>
           ))}
-        </div>
+        </div>}
       </div>
 
       {/* Query Results / Status Area */}

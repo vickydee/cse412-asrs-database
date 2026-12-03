@@ -64,15 +64,31 @@ References: [Vite on Vercel](https://vercel.com/docs/frameworks/frontend/vite),
 
 ## Neon and ASU RC settings
 
-Use a Neon connection string for a read-only role on the populated ASRS database branch.
-Grant the role schema access and SELECT on the tables the app queries. Substitute your
-existing read-only role name for `asrs_app`.
+Use a Neon connection string for the populated ASRS database branch. The Add Report,
+Edit report, and Delete report controls require write privileges on that same database.
+If `DATABASE_URL` already uses the table-owning role, no environment change is needed.
+For a separate application role, substitute its name for `asrs_app` below. Run these
+grants as the table owner; no table migration is required for the supplied `schema2.sql`.
 
 ```sql
 GRANT USAGE ON SCHEMA asrs, asrs_erd TO asrs_app;
-GRANT SELECT ON asrs.source_report, asrs_erd.report, asrs_erd.event,
-  asrs_erd.place, asrs_erd.environment, asrs_erd.aircraft TO asrs_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON asrs.source_report,
+  asrs_erd.report, asrs_erd.event, asrs_erd.place, asrs_erd.environment,
+  asrs_erd.aircraft, asrs_erd.report_narrative, asrs_erd.event_anomaly,
+  asrs_erd.report_contributing_factor, asrs_erd.contributing_factor TO asrs_app;
+GRANT USAGE, SELECT ON SEQUENCE asrs_erd.event_event_id_seq,
+  asrs_erd.contributing_factor_factor_id_seq TO asrs_app;
 ```
+
+Editing is intentionally public: anyone who can open this app can create, update,
+or delete reports. Deletes require confirmation in the UI. The chat agent retains
+read-only tools. Writes use the existing Neon driver with a request-scoped transaction;
+the connection closes before the API responds. See the [driver documentation](https://github.com/neondatabase/serverless).
+
+Test writes with a new disposable report number: create it in Add Report, find it
+with filters, edit its details, then delete that test report. Do not use an imported
+report for the deletion smoke test. Dataset counts and visible result cards refresh
+after successful writes.
 
 Set `OPENAI_BASE_URL=https://openai.rc.asu.edu/v1` and choose an exact Voyager ID
 with function calling for `RC_LLM_MODEL`. Keep the RC key and Neon URL on the server.

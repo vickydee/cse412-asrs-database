@@ -1,4 +1,4 @@
-import express, { type Request, type Response } from 'express';
+import express, { type Request, type Response, type NextFunction } from 'express';
 import {
   getDatasetMetadata,
   getFilterOptions,
@@ -14,9 +14,10 @@ import {
 } from './neonClient.js';
 import { runAgentConversation } from './agent.js';
 import { describeChatError } from './chatErrors.js';
+import { writeReport, ReportWriteError } from './reportWrites.js';
 
 const app = express();
-app.use(express.json());
+app.use(express.json({ limit: '1mb' }));
 
 // This app is shared by Vercel and the local server; importing it has no startup side effects.
 app.get('/api/health', (_req, res) => {
@@ -138,6 +139,26 @@ app.get('/api/records/acn/:acn', async (req: Request, res: Response) => {
   }
 });
 
+// Public editing is intentional for this app. SQL credentials remain server-side.
+for (const [method, path, action] of [
+  ['post', '/api/records', 'create'],
+  ['patch', '/api/records/acn/:acn', 'update'],
+  ['delete', '/api/records/acn/:acn', 'delete'],
+] as const) {
+  app[method](path, async (req: Request, res: Response) => {
+    try {
+      if (!req.is('application/json')) {
+        res.status(415).json({ error: 'Send report changes as application/json.' }); return;
+      }
+      const record = await writeReport({ action, acn: req.params.acn, fields: req.body?.fields, revision: req.body?.revision });
+      res.status(action === 'create' ? 201 : 200).json(action === 'delete' ? { deleted: true, acn: req.params.acn } : { record });
+    } catch (error) {
+      const status = error instanceof ReportWriteError ? error.status : 500;
+      res.status(status).json({ error: 'Report change failed', message: error instanceof ReportWriteError ? error.message : 'The report could not be changed. Please try again.' });
+    }
+  });
+}
+
 // Endpoint: Interactive Agent Chat
 app.post('/api/chat', async (req: Request, res: Response) => {
   try {
@@ -157,6 +178,12 @@ app.post('/api/chat', async (req: Request, res: Response) => {
       message: failure.message,
     });
   }
+});
+
+app.use((error: { type?: string }, _req: Request, res: Response, next: NextFunction) => {
+  if (error.type === 'entity.too.large') { res.status(413).json({ error: 'The report is too large. Keep the request below 1 MB.' }); return; }
+  if (error.type === 'entity.parse.failed') { res.status(400).json({ error: 'Send a valid JSON request.' }); return; }
+  next(error);
 });
 
 // Unknown API URLs must not fall through to the frontend's HTML fallback.

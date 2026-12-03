@@ -35,8 +35,8 @@ Dockerfile          Optional container deployment (not used by Vercel)
 - **NASA ASRS Database Live API:** Queries live incident records with support for full-text search, named metadata filters (aircraft model, flight phase, flight conditions, state, month, primary problem), sequential row sampling, and unique Accession Number (ACN) lookup.
 - **Interactive Web Interface:** Modern, responsive cockpit/telemetry theme with:
   - Real-time conversational agent with tool call execution inspectors.
-  - Direct Query Explorer with query builder and presets.
-  - Deep Report Modal with full narratives, callbacks, environmental factors, and raw JSON export.
+  - Direct Query Explorer with Filter Reports, ACN Lookup, and Add Report tabs.
+  - Full report modal with narratives, callbacks, environmental factors, raw JSON, editing, and confirmed deletion.
 
 ---
 
@@ -68,7 +68,7 @@ Dockerfile          Optional container deployment (not used by Vercel)
    ```bash
    node -v
    ```
-2. **Server credentials:** a Neon read-only connection string and an [ASU RC API key and model ID](https://docs.rc.asu.edu/ai/api/).
+2. **Server credentials:** a Neon connection string with the [report read/write permissions](docs/vercel-deployment.md#neon-and-asu-rc-settings) and an [ASU RC API key and model ID](https://docs.rc.asu.edu/ai/api/).
 
 ### Installation
 
@@ -90,7 +90,7 @@ Dockerfile          Optional container deployment (not used by Vercel)
    ```
    Edit `.env` with the settings below:
    ```env
-   DATABASE_URL="your-neon-read-only-url"
+   DATABASE_URL="your-neon-connection-string"
    OPENAI_API_KEY="your-asu-rc-key"
    OPENAI_BASE_URL="https://openai.rc.asu.edu/v1"
    RC_LLM_MODEL="your-voyager-model-id"
@@ -302,7 +302,37 @@ AeroSafety includes built-in REST endpoints:
   - **Response:** Database metadata, report counts, and health status.
 
 - `GET /api/records/acn/:acn`
-  - **Response:** Complete report by numeric Accession Number.
+  - **Response:** Complete report by numeric Accession Number, including a `revision`
+    used to prevent overwriting a newer version.
+
+- `POST /api/records`
+  - **Body:** `{ "fields": { "acn_num_ACN": "987654321", "Time_Date": "202611", "Report 1.2_Synopsis": "Example" } }`
+  - **Response:** HTTP 201 with `{ "record": ... }`. Duplicate report numbers return 409.
+
+- `PATCH /api/records/acn/:acn`
+  - **Body:** `{ "fields": { "acn_num_ACN": "987654321", "Report 1.2_Synopsis": "Corrected" }, "revision": "<revision from GET>" }`
+  - Omitted fields are preserved. Empty strings clear editable fields. The ACN cannot change.
+  - **Response:** `{ "record": ... }` with a new revision; stale revisions return 409.
+
+- `DELETE /api/records/acn/:acn`
+  - **Body:** `{ "revision": "<revision from GET>" }`
+  - **Response:** `{ "deleted": true, "acn": "987654321" }`. Missing reports return 404.
+
+The editor accepts the fields listed in `src/reportEditor.ts`, with sections for report,
+event, place, environment, two aircraft, and two narrative/callback accounts. Unknown
+original payload fields, people, components, and child events are preserved on update.
+Reports with multiple root events are rejected by the single-event editor to avoid
+assigning details to the wrong event.
+
+Writes update `asrs.source_report` and its `asrs_erd` copy in one transaction. The
+existing `asrs` views then reflect the source change automatically. New records use
+internal provenance `manual` with no imported row index and appear in full-collection
+queries and chat results. Deletes cascade to dependent rows; shared contributing-factor
+names remain. External imports still need to synchronize `asrs_erd` themselves.
+
+Editing is public by design. SQL runs on the server with parameterized values, and the
+chat agent has only read tools. No new environment variable or migration is needed;
+the `DATABASE_URL` role must have the [documented write privileges](docs/vercel-deployment.md#neon-and-asu-rc-settings).
 
 - `GET /api/records/search?query=runway+incursion&limit=10&offset=0`
   - **Response:** Full-text search across report text with pagination over the full collection.

@@ -6,7 +6,7 @@ export { FILTER_NAMES, type ReportFilters } from '../reportFilters.js';
 export const DATASET = 'NASA ASRS reports';
 export const DATASET_CONFIG = 'default';
 export const DEFAULT_SCOPE = 'all';
-const SPLITS = ['train', 'validation', 'test'];
+const SPLITS = ['train', 'validation', 'test', 'manual'];
 
 export class InvalidQuery extends Error {}
 
@@ -19,7 +19,7 @@ function database() {
 function selectedSplits(scope: string) {
   if (scope === 'all') return SPLITS;
   if (SPLITS.includes(scope)) return [scope];
-  throw new InvalidQuery('Scope must be all, train, validation, or test.');
+  throw new InvalidQuery('Unsupported report scope.');
 }
 
 const FILTER_FIELDS = {
@@ -165,7 +165,7 @@ async function queryReports(options: QueryOptions): Promise<QueryResult> {
     SELECT
       (SELECT jsonb_object_agg(split, total)
         FROM (SELECT split, count(*) AS total FROM matched GROUP BY split) counts) AS totals,
-      (SELECT jsonb_agg(jsonb_build_object('split', p.split, 'row_idx', p.row_idx, 'row', s.payload)
+      (SELECT jsonb_agg(jsonb_build_object('split', p.split, 'row_idx', p.row_idx, 'row', s.payload, 'revision', md5(s.payload::text))
         ORDER BY p.split_order, p.row_idx, p.acn)
         FROM page p JOIN asrs.source_report s USING (acn)) AS records
   `, [...args, limit, offset]);

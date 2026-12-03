@@ -1,21 +1,47 @@
 import React, { useState } from 'react';
 import { DatasetItem } from '../types.js';
 import { formatTimeDate } from '../utils/formatters.js';
+import { ReportEditor } from './ReportEditor.js';
 import { X, Plane, AlertTriangle, User, CloudRain, Copy, Check, FileText, Code } from 'lucide-react';
 
 interface ReportDetailModalProps {
   item: DatasetItem | null;
   onClose: () => void;
+  onSaved: (item: DatasetItem) => void;
+  onDeleted: (acn: string) => void;
 }
 
-export const ReportDetailModal: React.FC<ReportDetailModalProps> = ({ item, onClose }) => {
+export const ReportDetailModal: React.FC<ReportDetailModalProps> = ({ item, onClose, onSaved, onDeleted }) => {
   const [activeTab, setActiveTab] = useState<'details' | 'json'>('details');
   const [copied, setCopied] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
 
   if (!item) return null;
 
   const { row, truncated_cells } = item;
   const acn = row.acn_num_ACN || 'Unknown';
+
+  async function deleteReport() {
+    if (busy) return;
+    setBusy(true); setError('');
+    try {
+      const response = await fetch(`/api/records/acn/${encodeURIComponent(acn)}`, {
+        method: 'DELETE', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ revision: item!.revision }),
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.message || body.error || 'The report could not be deleted.');
+      onDeleted(acn);
+    } catch (err) { setError(err instanceof Error ? err.message : 'The report could not be deleted.'); }
+    finally { setBusy(false); }
+  }
+
+  function close() {
+    if (!busy && (!editing || window.confirm('Discard unsaved report changes?'))) onClose();
+  }
 
   const copyACN = () => {
     navigator.clipboard.writeText(acn);
@@ -25,7 +51,7 @@ export const ReportDetailModal: React.FC<ReportDetailModalProps> = ({ item, onCl
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm overflow-y-auto">
-      <div className="relative w-full max-w-4xl max-h-[92vh] flex flex-col bg-slate-900 border border-slate-700/80 rounded-2xl shadow-2xl overflow-hidden text-slate-100">
+      <div role="dialog" aria-modal="true" aria-label={`Report ${acn}`} className="relative w-full max-w-4xl max-h-[92vh] flex flex-col bg-slate-900 border border-slate-700/80 rounded-2xl shadow-2xl overflow-hidden text-slate-100">
         
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-800 bg-slate-900/90">
@@ -47,7 +73,9 @@ export const ReportDetailModal: React.FC<ReportDetailModalProps> = ({ item, onCl
 
           <div className="flex items-center gap-2">
             <button
-              onClick={onClose}
+              onClick={close}
+              disabled={busy}
+              aria-label="Close report"
               className="p-1.5 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800 transition-colors"
             >
               <X className="w-5 h-5" />
@@ -56,7 +84,7 @@ export const ReportDetailModal: React.FC<ReportDetailModalProps> = ({ item, onCl
         </div>
 
         {/* Tab switcher */}
-        <div className="flex items-center px-6 border-b border-slate-800 bg-slate-900/50 text-sm">
+        {!editing && <div className="flex flex-wrap items-center px-6 border-b border-slate-800 bg-slate-900/50 text-sm">
           <button
             onClick={() => setActiveTab('details')}
             className={`flex items-center gap-2 py-2.5 px-3 font-medium border-b-2 transition-colors ${
@@ -79,10 +107,25 @@ export const ReportDetailModal: React.FC<ReportDetailModalProps> = ({ item, onCl
             <Code className="w-4 h-4" />
             Raw Source JSON
           </button>
-        </div>
+        </div>}
 
         {/* Body content */}
         <div className="flex-1 overflow-y-auto p-6 space-y-6">
+          {editing ? <ReportEditor item={item} onBusyChange={setBusy}
+            onCancel={() => setEditing(false)} onSaved={saved => { setEditing(false); onSaved(saved); }} /> : <>
+          <div className="flex flex-wrap gap-3">
+            <button disabled={busy || confirmDelete} onClick={() => { setEditing(true); setError(''); }} className="rounded-lg bg-sky-600 px-4 py-2 text-sm font-medium text-white hover:bg-sky-500 disabled:opacity-50">Edit report</button>
+            <button disabled={busy} onClick={() => { setConfirmDelete(true); setError(''); }} className="rounded-lg border border-rose-500/40 px-4 py-2 text-sm text-rose-300 hover:bg-rose-500/10 disabled:opacity-50">Delete report</button>
+          </div>
+          {confirmDelete && <div role="alertdialog" aria-label="Confirm report deletion" className="space-y-3 rounded-xl border border-rose-500/40 bg-rose-500/10 p-4">
+            <p className="font-semibold text-rose-200">Delete report {acn}?</p>
+            <p className="text-sm text-slate-300">This permanently deletes this report and its related event details, aircraft, people, and narratives from the database.</p>
+            <div className="flex flex-wrap gap-3">
+              <button disabled={busy} onClick={() => void deleteReport()} className="rounded-lg bg-rose-600 px-4 py-2 text-sm text-white disabled:opacity-50">{busy ? 'Deleting…' : 'Permanently delete report'}</button>
+              <button disabled={busy} onClick={() => { setConfirmDelete(false); setError(''); }} className="rounded-lg border border-slate-700 px-4 py-2 text-sm disabled:opacity-50">Keep report</button>
+            </div>
+          </div>}
+          {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
           {truncated_cells && truncated_cells.length > 0 && (
             <div className="flex items-start gap-3 p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs">
               <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
@@ -261,13 +304,15 @@ export const ReportDetailModal: React.FC<ReportDetailModalProps> = ({ item, onCl
               </pre>
             </div>
           )}
+          </>}
         </div>
 
         {/* Footer */}
         <div className="flex items-center justify-between px-6 py-3 border-t border-slate-800 bg-slate-900/80 text-xs text-slate-400">
           <span>Source: NASA ASRS reports in Neon PostgreSQL</span>
           <button
-            onClick={onClose}
+            onClick={close}
+            disabled={busy}
             className="px-4 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 transition-colors"
           >
             Close

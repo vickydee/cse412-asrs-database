@@ -11,6 +11,7 @@ let baseUrl: string;
 
 before(async () => {
   server = createServer(app);
+  server.keepAliveTimeout = 60000;
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 });
@@ -175,7 +176,7 @@ test('browsing and agent tools use the full collection and omit source locations
     assert.equal(answer.toolCalls.length, 2);
     assert.equal(queries.length, 3);
     for (const query of queries) {
-      assert.equal(query.params[0], '{"train","validation","test"}');
+      assert.equal(query.params[0], '{"train","validation","test","manual"}');
     }
     assert.deepEqual(queries[0].params.slice(-2), ['1', '7']);
     assert.deepEqual(queries[1].params.slice(-2), ['1', '7']);

@@ -19,6 +19,7 @@ import {
 
 interface ChatViewProps {
   onSelectReport: (item: DatasetItem) => void;
+  reportChanges: Record<string, DatasetItem | null>;
 }
 
 const EXAMPLE_QUERIES = [
@@ -44,7 +45,7 @@ const EXAMPLE_QUERIES = [
   },
 ];
 
-export const ChatView: React.FC<ChatViewProps> = ({ onSelectReport }) => {
+export const ChatView: React.FC<ChatViewProps> = ({ onSelectReport, reportChanges }) => {
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: 'welcome',
@@ -256,10 +257,12 @@ export const ChatView: React.FC<ChatViewProps> = ({ onSelectReport }) => {
                   </div>
 
                   <div className="grid grid-cols-1 gap-3">
-                    {msg.records.map((item, idx) => (
+                    {msg.records.map((item, idx) => reportChanges[item.row.acn_num_ACN] === null ? (
+                      <p key={`${item.row.acn_num_ACN}-${idx}`} className="text-xs text-slate-400">Report {item.row.acn_num_ACN} was deleted.</p>
+                    ) : (
                       <IncidentCard
                         key={`${item.row.acn_num_ACN}-${idx}`}
-                        item={item}
+                        item={reportChanges[item.row.acn_num_ACN] ?? item}
                         onSelect={onSelectReport}
                       />
                     ))}

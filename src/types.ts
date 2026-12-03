@@ -25,7 +25,8 @@ export interface ASRSRow {
 }
 
 export interface DatasetItem {
-  row_idx: number;
+  revision?: string;
+  row_idx: number | null;
   split: string;
   row: ASRSRow;
   truncated_cells?: string[];
