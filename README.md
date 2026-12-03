@@ -1,9 +1,8 @@
 # AeroSafety
-Test
 ## Deploy to Vercel
 
 Import this repository into Vercel with the **Vite** preset, repository root directory,
-and **Node.js 22.x**. Add `GEMINI_API_KEY` to the project's environment variables,
+and **Node.js 22.x**. Set the four server variables in [the deployment guide](docs/vercel-deployment.md),
 then deploy. `vercel.json` configures dependency installation, the frontend build,
 API routing, and SPA fallback.
 
@@ -13,7 +12,7 @@ and [CHANGELOG.md](CHANGELOG.md) for the deployment restructuring changes.
 ```text
 api/index.ts         Vercel function entry point
 src/server/app.ts    Shared Express API routes
-src/server/          Gemini agent and dataset client
+src/server/          ASU RC agent and Neon dataset client
 src/                React frontend
 scripts/server.ts   Local development and standalone production server
 dist/               Generated frontend output
@@ -23,17 +22,17 @@ Dockerfile          Optional container deployment (not used by Vercel)
 
 ### a NASA ASRS Aviation Incident Report Database Application Agent
 
-**AeroSafety** is an agent for querying the NASA ASRS Database (NASA Aviation Safety Reporting System, ~47,700 incident records across `train`, `validation`, and `test` splits) using Google Gemini AI (Google AI Studio) via real-time tool calling and semantic search.
+**AeroSafety** is an agent for querying the NASA ASRS Database (NASA Aviation Safety Reporting System, ~47,700 incident records across `train`, `validation`, and `test` splits) using ASU Research Computing (RC) with live tool calls and PostgreSQL full-text search.
 
 ---
 
 ## Key Features
 
-- Powered by Gemini 3.8 Flash for Google AI Studio
+- Powered by an ASU RC model with function calling
 - The agent invokes live database tools and server-side function calling.
 - **Strict Narrative vs. Synopsis Separation:** Explicitly distinguishes subjective reporter submissions (`Report 1_Narrative`, `Report 2_Narrative`) from NASA expert summaries (`Report 1.2_Synopsis`) and analytical conclusions.
 - **Accurate Aviation Date Formatting:** Correctly interprets `YYYYMM` records (e.g. `201808` → **August 2018**) without fabricating days of the month.
-- **NASA ASRS Database Live API:** Queries live incident records with support for full-text search, SQL `WHERE` metadata filtering (aircraft make/model, flight phase, weather conditions, airspace), sequential row sampling, and unique Accession Number (ACN) lookup.
+- **NASA ASRS Database Live API:** Queries live incident records with support for full-text search, named metadata filters (aircraft model, flight phase, flight conditions, state, month, primary problem), sequential row sampling, and unique Accession Number (ACN) lookup.
 - **Interactive Web Interface:** Modern, responsive cockpit/telemetry theme with:
   - Real-time conversational agent with tool call execution inspectors.
   - Direct Query Explorer with query builder and presets.
@@ -49,15 +48,15 @@ Dockerfile          Optional container deployment (not used by Vercel)
        ▼
 [ AeroSafety Web Server ] (Express + Node.js on port 3000)
   ├── 1. Serves compiled React + Tailwind frontend (dist/ or Vite middleware)
-  ├── 2. /api/chat ──► Gemini 3.8 Flash (AI Studio SDK)
+  ├── 2. /api/chat ──► ASU RC (OpenAI-compatible API)
   │                      │
   │                      ▼ (Tool calls: searchRecords, filterRecords, getReportByACN)
-  └── 3. /api/records/* ─► NASA ASRS Database API (~47,723 records)
+  └── 3. /api/records/* ─► Neon Postgres (~47,723 records)
 ```
 
 - **Frontend:** React 19, TypeScript, Tailwind CSS, Lucide icons.
-- **Backend:** Node.js, Express, `@google/genai` TypeScript SDK.
-- **Data Source:** NASA ASRS Incident Database API (`elihoole/asrs-aviation-reports`).
+- **Backend:** Node.js, Express, OpenAI TypeScript SDK and Neon serverless driver.
+- **Data Source:** Neon Postgres tables loaded from `elihoole/asrs-aviation-reports`.
 
 ---
 
@@ -69,7 +68,7 @@ Dockerfile          Optional container deployment (not used by Vercel)
    ```bash
    node -v
    ```
-2. **Gemini API Key**: Obtain a free API key from [Google AI Studio](https://aistudio.google.com/).
+2. **Server credentials:** a Neon read-only connection string and an [ASU RC API key and model ID](https://docs.rc.asu.edu/ai/api/).
 
 ### Installation
 
@@ -89,9 +88,12 @@ Dockerfile          Optional container deployment (not used by Vercel)
    ```bash
    cp .env.example .env
    ```
-   Edit `.env` and set your `GEMINI_API_KEY`:
+   Edit `.env` with the settings below:
    ```env
-   GEMINI_API_KEY="your-gemini-api-key-here"
+   DATABASE_URL="your-neon-read-only-url"
+   OPENAI_API_KEY="your-asu-rc-key"
+   OPENAI_BASE_URL="https://openai.rc.asu.edu/v1"
+   RC_LLM_MODEL="your-voyager-model-id"
    PORT=3000
    NODE_ENV=development
    ```
@@ -152,7 +154,7 @@ User=ubuntu
 WorkingDirectory=/var/www/aerosafety
 Environment=NODE_ENV=production
 Environment=PORT=3000
-Environment=GEMINI_API_KEY="your-gemini-api-key-here"
+EnvironmentFile=/var/www/aerosafety/.env
 ExecStart=/usr/bin/npm start
 Restart=always
 RestartSec=5
@@ -183,7 +185,7 @@ docker build -t aerosafety:latest .
 docker run -d \
   --name aerosafety \
   -p 3000:3000 \
-  -e GEMINI_API_KEY="your-gemini-api-key-here" \
+  --env-file .env \
   -e PORT=3000 \
   aerosafety:latest
 ```
@@ -207,7 +209,7 @@ gcloud run deploy aerosafety \
   --region us-central1 \
   --allow-unauthenticated \
   --port 3000 \
-  --set-env-vars GEMINI_API_KEY="your-gemini-api-key-here"
+  --env-vars-file /path/to/server-settings.yaml
 ```
 
 Cloud Run will automatically build the container image and provide a live secure URL (e.g. `https://aerosafety-xyz.a.run.app`).
@@ -225,13 +227,13 @@ You can connect your GitHub repository directly to modern PaaS providers:
    - **Build Command:** `npm install && npm run build`
    - **Start Command:** `npm start`
 3. In **Environment Variables**, add:
-   - `GEMINI_API_KEY`: `<your-gemini-api-key>`
+   - Set the Neon and ASU RC variables listed below.
    - `NODE_ENV`: `production`
 
 #### For Railway:
 1. Select **New Project** → **Deploy from GitHub repo**.
 2. Railway detects the `Dockerfile` or `package.json` automatically.
-3. Under **Variables**, add `GEMINI_API_KEY`.
+3. Under **Variables**, add the Neon and ASU RC settings listed below.
 4. Expose port `3000`.
 
 ---
@@ -276,13 +278,12 @@ You can connect your GitHub repository directly to modern PaaS providers:
 
 | Variable | Required | Default | Description |
 | :--- | :---: | :---: | :--- |
-| `GEMINI_API_KEY` | **Yes** | — | Google Gemini API key for the research agent. |
+| `DATABASE_URL` | **Yes** | — | Server-only Neon connection string. |
+| `OPENAI_BASE_URL` | No | ASU RC gateway | Defaults to `https://openai.rc.asu.edu/v1`. |
+| `RC_LLM_MODEL` | **Yes** | — | Voyager chat model ID with function calling. |
+| `OPENAI_API_KEY` | **Yes** | — | ASU RC API key for the research agent. |
 | `PORT` | No | `3000` | Port on which the Express web server listens. |
 | `NODE_ENV` | No | `development` | Set to `production` when running compiled frontend build. |
-| `HF_DATASET` | No | `elihoole/asrs-aviation-reports` | NASA ASRS database identifier. |
-| `HF_CONFIG` | No | `default` | Configuration split name. |
-| `HF_SPLIT` | No | `all` | Default scope (`all`, `train`, `validation`, or `test`). |
-| `HF_TOKEN` | No | — | Optional server-side bearer token if accessing private copies. |
 
 ---
 
@@ -303,8 +304,8 @@ AeroSafety includes built-in REST endpoints:
 - `GET /api/records/search?query=runway+incursion&limit=10&offset=0&scope=all`
   - **Response:** Full-text search across narratives and synopses with per-split pagination.
 
-- `GET /api/records/filter?where="Aircraft 1.2_Make Model Name"='B737-700'&limit=10&offset=0`
-  - **Response:** SQL `WHERE` predicate query against verified database schema.
+- `GET /api/records/filter?aircraftModel=B737-700&limit=10&offset=0`
+  - **Response:** Reports matching all supplied named filters. The legacy `where` parameter accepts quoted equality clauses joined by `AND`.
 
 - `GET /api/records/rows?limit=10&offset=0&scope=train`
   - **Response:** Sequential row browsing from a specified split.

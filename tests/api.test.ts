@@ -40,7 +40,7 @@ test('existing parameter validation survives the API extraction', async () => {
   }
 });
 
-test('chat accepts POST JSON and rejects empty messages before calling Gemini', async () => {
+test('chat accepts POST JSON and rejects empty messages before calling ASU RC', async () => {
   const response = await fetch(`${baseUrl}/api/chat`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -50,29 +50,10 @@ test('chat accepts POST JSON and rejects empty messages before calling Gemini', 
   assert.deepEqual(await response.json(), { error: 'Message content is required.' });
 });
 
-test('record endpoint forwards query parameters and returns upstream data', async () => {
-  const originalFetch = globalThis.fetch;
-  let upstreamUrl: URL | undefined;
-  globalThis.fetch = async (input, init) => {
-    const url = new URL(String(input));
-    if (url.hostname !== 'datasets-server.huggingface.co') return originalFetch(input, init);
-    upstreamUrl = url;
-    return new Response(JSON.stringify({
-      rows: [{ row_idx: 7, row: { acn_num_ACN: '12345' }, truncated_cells: [] }],
-      num_rows_total: 20,
-    }), { status: 200, headers: { 'Content-Type': 'application/json' } });
-  };
-  try {
-    const response = await fetch(`${baseUrl}/api/records/rows?limit=1&offset=7&scope=train`);
-    assert.equal(response.status, 200);
-    const body = await response.json();
-    assert.equal(body.records[0].row.acn_num_ACN, '12345');
-    assert.equal(body.records[0].split, 'train');
-    assert.equal(upstreamUrl?.pathname, '/rows');
-    assert.equal(upstreamUrl?.searchParams.get('length'), '1');
-    assert.equal(upstreamUrl?.searchParams.get('offset'), '7');
-    assert.equal(upstreamUrl?.searchParams.get('split'), 'train');
-  } finally {
-    globalThis.fetch = originalFetch;
+test('rejects unsupported metadata predicates and split names before querying Neon', async () => {
+  const params = new URLSearchParams({ where: `"Time_Date"='201808' OR "Time_Date"='201809'` });
+  for (const path of [`/api/records/filter?${params}`, '/api/records/rows?scope=unknown']) {
+    const response = await fetch(`${baseUrl}${path}`);
+    assert.equal(response.status, 400);
   }
 });

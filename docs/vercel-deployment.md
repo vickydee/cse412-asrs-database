@@ -13,7 +13,7 @@ API URL or CORS configuration is needed.
    - Install command: `npm ci`
    - Build command: `npm run build`
    - Output directory: `dist`
-4. Add `GEMINI_API_KEY` in Settings > Environment Variables for Production and,
+4. Add `DATABASE_URL`, `OPENAI_API_KEY`, `OPENAI_BASE_URL` and `RC_LLM_MODEL` in Settings > Environment Variables for Production and,
    if needed, Preview and Development. Optional overrides are listed in `.env.example`.
 5. Deploy. Redeploy after changing environment variables.
 
@@ -25,9 +25,9 @@ with `VITE_`, which exposes values to the browser bundle.
 
 - Open `/`: the AeroSafety interface should load.
 - Open `/api/health`: expect `{"status":"ok"}`. This checks the function without contacting external services.
-- Open `/api/dataset/info`: expect dataset metadata; this checks the upstream dataset service.
+- Open `/api/dataset/info`: expect dataset metadata; this checks the Neon connection.
 - Open `/api/records/rows?limit=1&scope=train`: expect one report.
-- Send a chat message in the interface to verify Gemini credentials and model access.
+- Send a chat message in the interface to verify ASU RC credentials and model access.
 - Open `/api/does-not-exist`: expect a JSON 404 rather than the frontend HTML.
 - Refresh a frontend URL such as `/explorer`: the SPA should still load.
 
@@ -44,17 +44,15 @@ npm start
 ```
 
 `npm start` serves the built frontend and API on port 3000. For development,
-copy `.env.example` to `.env`, set your key, and use `npm run dev` for Vite HMR.
+copy `.env.example` to `.env`, set your Neon and RC credentials, and use `npm run dev` for Vite HMR.
 `npm run preview` only previews static frontend output; use `npm start` to test the API too.
 
 ## Runtime behavior
 
-- The API function has a 300-second maximum duration for multi-step Gemini tool calls.
+- The API function has a 300-second maximum duration for multi-step ASU RC tool calls.
   Enable Fluid compute in the project. Slow upstream calls can still exceed that budget.
-- Dataset metadata is cached only in each warm function instance. Cold starts fetch it
-  again; no background warm-up runs at import time and no persistent filesystem is needed.
-- The chat model is the existing `gemini-3.8-flash` setting in `src/server/agent.ts`.
-  The deployment smoke check must verify that this model is available to your API key.
+- Dataset metadata is read from Neon. The server initializes database connections on demand.
+- The chat model is selected by `RC_LLM_MODEL`. Verify that the model supports function calling.
 - `.vercelignore` excludes local environment files from CLI uploads. Keep actual keys
   in Vercel settings and keep only `.env.example` under version control.
   This repository previously tracked `.env`; rotate any real credentials from that
@@ -63,3 +61,21 @@ copy `.env.example` to `.env`, set your key, and use `npm run dev` for Vite HMR.
 References: [Vite on Vercel](https://vercel.com/docs/frameworks/frontend/vite),
 [Node.js Functions](https://vercel.com/docs/functions/runtimes/node-js), and
 [function duration](https://vercel.com/docs/functions/configuring-functions/duration).
+
+## Neon and ASU RC settings
+
+Use a Neon connection string for a read-only role on the populated ASRS database branch.
+Grant the role schema access and SELECT on the tables the app queries. Substitute your
+existing read-only role name for `asrs_app`.
+
+```sql
+GRANT USAGE ON SCHEMA asrs, asrs_erd TO asrs_app;
+GRANT SELECT ON asrs.source_report, asrs_erd.report, asrs_erd.event,
+  asrs_erd.place, asrs_erd.environment, asrs_erd.aircraft TO asrs_app;
+```
+
+Set `OPENAI_BASE_URL=https://openai.rc.asu.edu/v1` and choose an exact Voyager ID
+with function calling for `RC_LLM_MODEL`. Keep the RC key and Neon URL on the server.
+After redeploying, open `/api/records/acn/1574675` and check for the original synopsis
+and narratives. In chat, ask for the top five primary problems in California and
+check that the `countReportsByPrimaryProblem` tool runs.

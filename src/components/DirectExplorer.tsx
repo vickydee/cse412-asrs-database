@@ -45,13 +45,13 @@ const PRESETS: Preset[] = [
   {
     label: 'Filter: IMC in Arizona',
     mode: 'filter',
-    value: '"Place.1_State Reference"=\'AZ\' AND "Environment_Flight Conditions"=\'IMC\'',
+    value: 'state=AZ&flightConditions=IMC',
     desc: 'Instrument meteorological conditions in AZ',
   },
   {
     label: 'Filter: B737-700 Model',
     mode: 'filter',
-    value: '"Aircraft 1.2_Make Model Name"=\'B737-700\'',
+    value: 'aircraftModel=B737-700',
     desc: 'Exact match on Boeing 737-700 aircraft',
   },
   {
@@ -61,6 +61,25 @@ const PRESETS: Preset[] = [
     desc: 'Sequential sampling from train split',
   },
 ];
+
+function downloadPage(records: DatasetItem[]) {
+  const columns = ['split', 'row_idx', 'acn_num_ACN', 'Time_Date', 'Place.1_State Reference',
+    'Aircraft 1.2_Make Model Name', 'Assessments.1_Primary Problem', 'Report 1.2_Synopsis'];
+  const cell = (value: unknown) => {
+    const text = String(value ?? '');
+    const escaped = /^[\s]*[=+@-]|^[\t\r\n]/.test(text) ? "'" + text : text;
+    return '"' + escaped.replaceAll('"', '""') + '"';
+  };
+  const data = records.map(({ row, split, row_idx }) =>
+    columns.map((key) => cell(key === 'split' ? split : key === 'row_idx' ? row_idx : row[key])).join(','));
+  const url = URL.createObjectURL(new Blob([columns.map(cell).join(','), '\r\n', data.join('\r\n')],
+    { type: 'text/csv;charset=utf-8' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'asrs-results.csv';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
 export const DirectExplorer: React.FC<DirectExplorerProps> = ({ scope, onSelectReport }) => {
   const [mode, setMode] = useState<QueryMode>('search');
@@ -107,7 +126,15 @@ export const DirectExplorer: React.FC<DirectExplorerProps> = ({ scope, onSelectR
         params.set('query', val);
       } else if (targetMode === 'filter') {
         endpoint = '/api/records/filter';
-        params.set('where', val);
+        if (val.startsWith('"')) {
+          params.set('where', val);
+        } else {
+          const filters = new URLSearchParams(val);
+          for (const name of ['state', 'flightConditions', 'aircraftModel', 'flightPhase', 'month', 'primaryProblem']) {
+            const value = filters.get(name);
+            if (value) params.set(name, value);
+          }
+        }
       } else if (targetMode === 'rows') {
         endpoint = '/api/records/rows';
         params.set('scope', scope === 'all' ? 'train' : scope);
@@ -214,7 +241,7 @@ export const DirectExplorer: React.FC<DirectExplorerProps> = ({ scope, onSelectR
               <span>Full-Text Search (/search)</span>
             </button>
             <button
-              onClick={() => switchMode('filter', '"Aircraft 1.2_Make Model Name"=\'B737-700\'')}
+              onClick={() => switchMode('filter', 'aircraftModel=B737-700')}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md font-medium transition-colors ${
                 mode === 'filter'
                   ? 'bg-sky-600 text-white'
@@ -277,7 +304,7 @@ export const DirectExplorer: React.FC<DirectExplorerProps> = ({ scope, onSelectR
                 mode === 'search'
                   ? 'Enter keyword (e.g. bird strike, severe turbulence, runway incursion)...'
                   : mode === 'filter'
-                  ? 'Enter WHERE predicate: "Place.1_State Reference"=\'AZ\' AND "Environment_Flight Conditions"=\'IMC\''
+                  ? 'Enter filters, e.g. state=AZ&flightConditions=IMC'
                   : mode === 'acn'
                   ? 'Enter numeric ACN (e.g. 1574675)...'
                   : 'Starting row offset index...'
@@ -386,6 +413,15 @@ export const DirectExplorer: React.FC<DirectExplorerProps> = ({ scope, onSelectR
               </div>
             )}
 
+            {queryResult.records.length > 0 && (
+              <button
+                type="button"
+                onClick={() => downloadPage(queryResult.records)}
+                className="mb-3 rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-200 hover:bg-slate-800"
+              >
+                Download current page as CSV
+              </button>
+            )}
             {queryResult.records.length === 0 ? (
               <div className="p-12 text-center text-slate-400 bg-slate-900/30 rounded-2xl border border-slate-800">
                 <Database className="w-8 h-8 mx-auto mb-2 text-slate-500" />

@@ -5,10 +5,12 @@ import {
   filterRecords,
   getRows,
   getReportByACN,
-  HF_DATASET,
-  HF_CONFIG,
+  DATASET,
+  DATASET_CONFIG,
+  FILTER_NAMES,
+  InvalidQuery,
   DEFAULT_SCOPE,
-} from './hfClient.js';
+} from './neonClient.js';
 import { runAgentConversation } from './agent.js';
 
 const app = express();
@@ -29,17 +31,16 @@ app.use('/api', (req, res, next) => {
 });
 
 // Endpoint: Dataset Metadata & Health
-app.get('/api/dataset/info', async (req: Request, res: Response) => {
+app.get('/api/dataset/info', async (_req: Request, res: Response) => {
   try {
-    const force = req.query.force === 'true';
-    const metadata = await getDatasetMetadata(force);
+    const metadata = await getDatasetMetadata();
     res.json(metadata);
   } catch (err: any) {
     res.status(500).json({
       error: 'Failed to retrieve dataset metadata',
-      message: err.message || String(err),
-      dataset: HF_DATASET,
-      config: HF_CONFIG,
+      message: err instanceof InvalidQuery ? err.message : 'The server could not complete the request.',
+      dataset: DATASET,
+      config: DATASET_CONFIG,
     });
   }
 });
@@ -60,10 +61,10 @@ app.get('/api/records/search', async (req: Request, res: Response) => {
     const result = await searchRecords(query, limit, offset, scope);
     res.json(result);
   } catch (err: any) {
-    const status = err.message?.includes('HTTP 400') ? 400 : 500;
+    const status = err instanceof InvalidQuery ? 400 : 500;
     res.status(status).json({
       error: 'Search operation failed',
-      message: err.message || String(err),
+      message: err instanceof InvalidQuery ? err.message : 'The server could not complete the request.',
     });
   }
 });
@@ -76,18 +77,15 @@ app.get('/api/records/filter', async (req: Request, res: Response) => {
     const offset = req.query.offset ? parseInt(String(req.query.offset), 10) : 0;
     const scope = String(req.query.scope || DEFAULT_SCOPE);
 
-    if (!where.trim()) {
-      res.status(400).json({ error: 'Filter predicate parameter (where) is required.' });
-      return;
-    }
-
-    const result = await filterRecords(where, limit, offset, scope);
+    const filters = Object.fromEntries(FILTER_NAMES.flatMap((name) =>
+      typeof req.query[name] === 'string' ? [[name, req.query[name]]] : []));
+    const result = await filterRecords(Object.keys(filters).length ? filters : where, limit, offset, scope);
     res.json(result);
   } catch (err: any) {
-    const status = err.message?.includes('Invalid predicate') || err.message?.includes('HTTP 400') ? 400 : 500;
+    const status = err instanceof InvalidQuery ? 400 : 500;
     res.status(status).json({
       error: 'Filter operation failed',
-      message: err.message || String(err),
+      message: err instanceof InvalidQuery ? err.message : 'The server could not complete the request.',
     });
   }
 });
@@ -102,9 +100,9 @@ app.get('/api/records/rows', async (req: Request, res: Response) => {
     const result = await getRows(limit, offset, scope);
     res.json(result);
   } catch (err: any) {
-    res.status(500).json({
+    res.status(err instanceof InvalidQuery ? 400 : 500).json({
       error: 'Failed to retrieve rows',
-      message: err.message || String(err),
+      message: err instanceof InvalidQuery ? err.message : 'The server could not complete the request.',
     });
   }
 });
@@ -123,9 +121,9 @@ app.get('/api/records/acn/:acn', async (req: Request, res: Response) => {
     const result = await getReportByACN(acn, scope);
     res.json(result);
   } catch (err: any) {
-    res.status(500).json({
+    res.status(err instanceof InvalidQuery ? 400 : 500).json({
       error: 'Failed to lookup report by ACN',
-      message: err.message || String(err),
+      message: err instanceof InvalidQuery ? err.message : 'The server could not complete the request.',
     });
   }
 });
@@ -142,10 +140,10 @@ app.post('/api/chat', async (req: Request, res: Response) => {
     const response = await runAgentConversation(message, scope, history);
     res.json(response);
   } catch (err: any) {
-    console.error('[Chat Error]:', err);
+    console.error('[Chat Error]', err instanceof Error ? err.name : 'Unknown error');
     res.status(500).json({
       error: 'Agent conversation failed',
-      message: err.message || String(err),
+      message: err instanceof InvalidQuery ? err.message : 'The server could not complete the request.',
     });
   }
 });
