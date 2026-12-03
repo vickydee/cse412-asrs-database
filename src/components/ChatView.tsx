@@ -38,7 +38,7 @@ export const ChatView: React.FC<ChatViewProps> = ({ onSelectReport }) => {
       id: 'welcome',
       role: 'assistant',
       content:
-        'Welcome to **AeroSafety**, your intelligent research agent for the **NASA ASRS Database** (~47.7k reports).\n\nAsk me about specific report accession numbers (e.g. `1574675`), aircraft models (`B737-700`), weather/flight conditions (`IMC`), locations, or safety topics like runway incursions and unstable approaches. All responses are strictly grounded in verified NASA ASRS records.',
+        'I\'m **AeroSafety**, your assistant for exploring **NASA ASRS reports in Neon PostgreSQL**.\n\nAsk me about specific report accession numbers (e.g. `1574675`), aircraft models (`B737-700`), weather/flight conditions (`IMC`), locations, or safety topics like runway incursions and unstable approaches. I query the database and cite reports by their ASRS accession number (ACN).',
       timestamp: Date.now(),
     },
   ]);
@@ -76,7 +76,7 @@ export const ChatView: React.FC<ChatViewProps> = ({ onSelectReport }) => {
     } else if (text.toLowerCase().includes('search') || text.toLowerCase().includes('find')) {
       setCurrentStatus('Searching reports...');
     } else {
-      setCurrentStatus('Checking dataset and reasoning...');
+      setCurrentStatus('Reviewing your question...');
     }
 
     try {
@@ -139,7 +139,7 @@ export const ChatView: React.FC<ChatViewProps> = ({ onSelectReport }) => {
         id: 'welcome',
         role: 'assistant',
         content:
-          'Conversation reset. Ask any question about NASA ASRS reports in the `elihoole/asrs-aviation-reports` dataset.',
+          'New conversation with **AeroSafety**. Ask me to find or analyze NASA ASRS reports in your Neon PostgreSQL database.',
         timestamp: Date.now(),
       },
     ]);
@@ -198,7 +198,7 @@ export const ChatView: React.FC<ChatViewProps> = ({ onSelectReport }) => {
                 <div className="pt-2 border-t border-slate-800/80 space-y-2">
                   <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
                     <Wrench className="w-3.5 h-3.5 text-sky-400" />
-                    <span>Agent Backend Tool Executions ({msg.toolCalls.length})</span>
+                    <span>Database Queries ({msg.toolCalls.length})</span>
                   </div>
 
                   <div className="space-y-1.5">
@@ -271,7 +271,7 @@ export const ChatView: React.FC<ChatViewProps> = ({ onSelectReport }) => {
             </div>
             <div className="flex items-center gap-2 p-3 rounded-xl bg-slate-900 border border-slate-800">
               <Loader2 className="w-4 h-4 animate-spin text-sky-400" />
-              <span>Querying NASA ASRS Database & analyzing reports...</span>
+              <span>AeroSafety is searching the database and analyzing reports...</span>
             </div>
           </div>
         )}
@@ -336,7 +336,7 @@ export const ChatView: React.FC<ChatViewProps> = ({ onSelectReport }) => {
           </div>
         </form>
         <p className="text-[11px] text-slate-400 mt-1.5 text-center">
-          Grounds data via NASA ASRS Database API • ASRS reports are voluntary submissions and not official NTSB accident findings.
+          AeroSafety queries NASA ASRS reports stored in Neon PostgreSQL • ASRS reports are voluntary submissions and not official NTSB accident findings.
         </p>
       </div>
     </div>

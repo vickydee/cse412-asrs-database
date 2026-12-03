@@ -26,4 +26,3 @@ export function truncateText(text?: string | null, maxChars: number = 240): stri
   if (trimmed.length <= maxChars) return trimmed;
   return trimmed.slice(0, maxChars) + '…';
 }
-

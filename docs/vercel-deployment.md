@@ -99,6 +99,6 @@ not need it. Older versions of this app may still need the old credentials for a
 rollback. If a real credential was committed in the previously tracked `.env`,
 revoke or rotate it; deleting the file does not remove it from Git history.
 
-The Hugging Face links in the interface identify the original dataset. They do
-not require an API token. The Dockerfile and container instructions remain an
+Hugging Face was the original import source. Runtime report queries read Neon
+PostgreSQL and do not require a Hugging Face token. The Dockerfile and container instructions remain an
 optional way to run the current app and are not part of the retired integration.

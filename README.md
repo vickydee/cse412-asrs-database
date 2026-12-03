@@ -56,7 +56,7 @@ Dockerfile          Optional container deployment (not used by Vercel)
 
 - **Frontend:** React 19, TypeScript, Tailwind CSS, Lucide icons.
 - **Backend:** Node.js, Express, OpenAI TypeScript SDK and Neon serverless driver.
-- **Data Source:** Neon Postgres tables loaded from `elihoole/asrs-aviation-reports`.
+- **Data Source:** All live report queries read Neon PostgreSQL through parameterized SQL. The records were originally imported from `elihoole/asrs-aviation-reports`; the app does not query Hugging Face at runtime.
 
 ---
 

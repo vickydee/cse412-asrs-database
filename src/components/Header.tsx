@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { DatasetMetadata } from '../types.js';
-import { Plane, Database, ExternalLink, Bot, Search, Info, CheckCircle2, AlertCircle } from 'lucide-react';
+import { Plane, Database, Bot, Search, CheckCircle2, AlertCircle } from 'lucide-react';
 
 interface HeaderProps {
   activeTab: 'chat' | 'explorer';
@@ -40,7 +40,7 @@ export const Header: React.FC<HeaderProps> = ({
                 </span>
               </div>
               <p className="text-xs text-slate-400 hidden sm:block">
-                Investigating {totalCount} voluntary safety reports from the NASA ASRS Database
+                Explore {totalCount} NASA ASRS safety reports
               </p>
             </div>
           </div>
@@ -59,7 +59,7 @@ export const Header: React.FC<HeaderProps> = ({
                 }`}
               >
                 <Bot className="w-3.5 h-3.5" />
-                <span>AI Research Agent</span>
+                <span>AeroSafety</span>
               </button>
               <button
                 onClick={() => setActiveTab('explorer')}
@@ -78,26 +78,16 @@ export const Header: React.FC<HeaderProps> = ({
             <button
               onClick={() => setShowMetaModal(true)}
               className="flex items-center gap-1.5 text-xs text-slate-300 hover:text-white px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800/80 border border-slate-800 transition-colors"
-              title="View Dataset Status"
+              title="View Database Status"
             >
               {isHealthy ? (
                 <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
               ) : (
                 <AlertCircle className="w-3.5 h-3.5 text-amber-400" />
               )}
-              <span className="hidden lg:inline">Dataset Status</span>
+              <span className="hidden lg:inline">Database Status</span>
             </button>
 
-            {/* Hugging Face Source Link */}
-            <a
-              href="https://huggingface.co/datasets/elihoole/asrs-aviation-reports"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center gap-1 text-xs text-slate-400 hover:text-sky-400 p-1.5 rounded-lg hover:bg-slate-800 transition-colors"
-              title="Open NASA ASRS Database"
-            >
-              <ExternalLink className="w-4 h-4" />
-            </a>
           </div>
         </div>
       </header>
@@ -109,7 +99,7 @@ export const Header: React.FC<HeaderProps> = ({
             <div className="flex items-center justify-between pb-3 border-b border-slate-800">
               <div className="flex items-center gap-2">
                 <Database className="w-5 h-5 text-sky-400" />
-                <h3 className="text-base font-bold text-slate-100">NASA ASRS Database Metadata</h3>
+                <h3 className="text-base font-bold text-slate-100">AeroSafety Database</h3>
               </div>
               <button
                 onClick={() => setShowMetaModal(false)}
@@ -122,18 +112,18 @@ export const Header: React.FC<HeaderProps> = ({
             <div className="space-y-3 text-xs">
               <div className="flex justify-between py-1 border-b border-slate-800/60">
                 <span className="text-slate-400">Database Source:</span>
-                <span className="font-mono text-sky-400">{metadata?.dataset || 'elihoole/asrs-aviation-reports'}</span>
+                <span className="font-mono text-sky-400">Neon PostgreSQL</span>
               </div>
               <div className="flex justify-between py-1 border-b border-slate-800/60">
-                <span className="text-slate-400">Configuration:</span>
-                <span className="font-mono text-slate-200">{metadata?.config || 'default'}</span>
+                <span className="text-slate-400">Reports:</span>
+                <span className="font-mono text-slate-200">{metadata?.dataset || 'NASA ASRS reports'}</span>
               </div>
               <div className="flex justify-between py-1 border-b border-slate-800/60">
                 <span className="text-slate-400">Total Records:</span>
                 <span className="font-bold text-slate-100">{totalCount} incident reports</span>
               </div>
               <div className="p-3 bg-slate-950/70 rounded-lg border border-slate-800 space-y-1">
-                <span className="font-semibold text-slate-300 block mb-1">Viewer API Capabilities:</span>
+                <span className="font-semibold text-slate-300 block mb-1">Database Features:</span>
                 <div className="flex gap-2 flex-wrap">
                   {['preview', 'viewer', 'search', 'filter', 'statistics'].map((cap) => {
                     const ok = metadata?.isValid?.[cap as keyof typeof metadata.isValid] !== false;
@@ -159,7 +149,7 @@ export const Header: React.FC<HeaderProps> = ({
                 onClick={onRefreshMetadata}
                 className="text-sky-400 hover:text-sky-300 underline"
               >
-                Re-check API Health
+                Check Database Connection
               </button>
               <button
                 onClick={() => setShowMetaModal(false)}

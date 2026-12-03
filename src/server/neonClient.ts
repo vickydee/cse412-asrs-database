@@ -1,7 +1,7 @@
 import { neon } from '@neondatabase/serverless';
 import type { ASRSRow, DatasetMetadata, QueryResult } from '../types.js';
 
-export const DATASET = 'elihoole/asrs-aviation-reports';
+export const DATASET = 'NASA ASRS reports';
 export const DATASET_CONFIG = 'default';
 export const DEFAULT_SCOPE = 'all';
 const SPLITS = ['train', 'validation', 'test'];

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { DatasetItem } from '../types.js';
 import { formatTimeDate } from '../utils/formatters.js';
-import { X, ExternalLink, Plane, AlertTriangle, User, CloudRain, Copy, Check, FileText, Code } from 'lucide-react';
+import { X, Plane, AlertTriangle, User, CloudRain, Copy, Check, FileText, Code } from 'lucide-react';
 
 interface ReportDetailModalProps {
   item: DatasetItem | null;
@@ -16,7 +16,6 @@ export const ReportDetailModal: React.FC<ReportDetailModalProps> = ({ item, onCl
 
   const { row, truncated_cells } = item;
   const acn = row.acn_num_ACN || 'Unknown';
-  const hfDatasetUrl = `https://huggingface.co/datasets/elihoole/asrs-aviation-reports`;
 
   const copyACN = () => {
     navigator.clipboard.writeText(acn);
@@ -47,15 +46,6 @@ export const ReportDetailModal: React.FC<ReportDetailModalProps> = ({ item, onCl
           </div>
 
           <div className="flex items-center gap-2">
-            <a
-              href={hfDatasetUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center gap-1.5 text-xs text-sky-400 hover:text-sky-300 px-3 py-1.5 rounded-lg bg-sky-950/40 border border-sky-800/50 hover:bg-sky-900/40 transition-colors"
-            >
-              <span>NASA ASRS Database</span>
-              <ExternalLink className="w-3.5 h-3.5" />
-            </a>
             <button
               onClick={onClose}
               className="p-1.5 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800 transition-colors"
@@ -275,7 +265,7 @@ export const ReportDetailModal: React.FC<ReportDetailModalProps> = ({ item, onCl
 
         {/* Footer */}
         <div className="flex items-center justify-between px-6 py-3 border-t border-slate-800 bg-slate-900/80 text-xs text-slate-400">
-          <span>Source: NASA ASRS Database</span>
+          <span>Source: NASA ASRS reports in Neon PostgreSQL</span>
           <button
             onClick={onClose}
             className="px-4 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 transition-colors"
