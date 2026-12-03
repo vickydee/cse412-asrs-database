@@ -1,6 +1,7 @@
 import express, { type Request, type Response } from 'express';
 import {
   getDatasetMetadata,
+  getFilterOptions,
   searchRecords,
   filterRecords,
   getRows,
@@ -70,7 +71,15 @@ app.get('/api/records/search', async (req: Request, res: Response) => {
   }
 });
 
-// Endpoint: Exact-match Filter
+app.get('/api/records/filter-options', async (_req, res) => {
+  try {
+    res.json(await getFilterOptions());
+  } catch {
+    res.status(500).json({ error: 'Filter suggestions are unavailable. You can still enter values manually.' });
+  }
+});
+
+// Endpoint: Guided filters (all supplied conditions must match).
 app.get('/api/records/filter', async (req: Request, res: Response) => {
   try {
     const where = String(req.query.where || '');

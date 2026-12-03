@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { DatasetItem, QueryResult } from '../types.js';
 import { IncidentCard } from './IncidentCard.js';
+import { ReportFilterForm } from './ReportFilterForm.js';
+import { FILTER_NAMES, filterValidationMessage, parseFilters, serializeFilters, type ReportFilters } from '../reportFilters.js';
 import {
   Search,
   Filter,
@@ -54,6 +56,12 @@ const PRESETS: Preset[] = [
     desc: 'Exact match on Boeing 737-700 aircraft',
   },
   {
+    label: 'Filter: Report number range',
+    mode: 'filter',
+    value: 'acnFrom=1570000&acnTo=1580000',
+    desc: 'Report numbers from 1,570,000 through 1,580,000, inclusive',
+  },
+  {
     label: 'Browse Reports',
     mode: 'rows',
     value: '0',
@@ -83,6 +91,7 @@ function downloadPage(records: DatasetItem[]) {
 export const DirectExplorer: React.FC<DirectExplorerProps> = ({ onSelectReport }) => {
   const [mode, setMode] = useState<QueryMode>('search');
   const [inputValue, setInputValue] = useState('runway incursion');
+  const [filters, setFilters] = useState<ReportFilters>({});
   const [limit, setLimit] = useState(10);
   const [offset, setOffset] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -98,11 +107,15 @@ export const DirectExplorer: React.FC<DirectExplorerProps> = ({ onSelectReport }
 
   const executeQuery = async (
     targetMode: QueryMode = mode,
-    targetVal: string = inputValue,
+    targetVal: string = mode === 'filter' ? serializeFilters(filters) : inputValue,
     targetOffset: number = offset,
     targetLimit: number = limit
   ) => {
     const val = targetVal.trim();
+    if (targetMode === 'filter') {
+      const validation = filterValidationMessage(parseFilters(val));
+      if (validation) { setError(validation); return; }
+    }
     if (!val && targetMode !== 'rows') return;
 
     abortRef.current?.abort();
@@ -123,14 +136,10 @@ export const DirectExplorer: React.FC<DirectExplorerProps> = ({ onSelectReport }
         params.set('query', val);
       } else if (targetMode === 'filter') {
         endpoint = '/api/records/filter';
-        if (val.startsWith('"')) {
-          params.set('where', val);
-        } else {
-          const filters = new URLSearchParams(val);
-          for (const name of ['state', 'flightConditions', 'aircraftModel', 'flightPhase', 'month', 'primaryProblem']) {
-            const value = filters.get(name);
-            if (value) params.set(name, value);
-          }
+        const selected = new URLSearchParams(val);
+        for (const name of FILTER_NAMES) {
+          const value = selected.get(name);
+          if (value) params.set(name, value);
         }
       } else if (targetMode === 'rows') {
         endpoint = '/api/records/rows';
@@ -145,9 +154,9 @@ export const DirectExplorer: React.FC<DirectExplorerProps> = ({ onSelectReport }
         throw new Error(data.message || data.error || `HTTP ${res.status}`);
       }
 
-      setQueryResult(data);
+      if (abortRef.current === controller && !controller.signal.aborted) setQueryResult(data);
     } catch (err: any) {
-      if (err?.name === 'AbortError') return; 
+      if (err?.name === 'AbortError' || abortRef.current !== controller) return;
       setError(err.message || String(err));
       setQueryResult(null);
     } finally {
@@ -157,9 +166,19 @@ export const DirectExplorer: React.FC<DirectExplorerProps> = ({ onSelectReport }
   };
 
   const runFresh = () => {
-    const start = startOffsetFor(mode, inputValue);
+    const value = mode === 'filter' ? serializeFilters(filters) : inputValue;
+    const start = startOffsetFor(mode, value);
     setOffset(start);
-    executeQuery(mode, inputValue, start, limit);
+    executeQuery(mode, value, start, limit);
+  };
+
+  const clearResults = () => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setQueryResult(null);
+    setError(null);
+    setOffset(0);
+    setLoading(false);
   };
 
   const switchMode = (newMode: QueryMode, defaultValue: string) => {
@@ -176,6 +195,7 @@ export const DirectExplorer: React.FC<DirectExplorerProps> = ({ onSelectReport }
     const start = startOffsetFor(preset.mode, preset.value);
     setMode(preset.mode);
     setInputValue(preset.value);
+    if (preset.mode === 'filter') setFilters(parseFilters(preset.value));
     setOffset(start);
     executeQuery(preset.mode, preset.value, start, limit);
   };
@@ -183,13 +203,13 @@ export const DirectExplorer: React.FC<DirectExplorerProps> = ({ onSelectReport }
   const handleNextPage = () => {
     const nextOffset = offset + limit;
     setOffset(nextOffset);
-    executeQuery(mode, inputValue, nextOffset, limit);
+    executeQuery(mode, mode === 'filter' ? serializeFilters(filters) : inputValue, nextOffset, limit);
   };
 
   const handlePrevPage = () => {
     const prevOffset = Math.max(0, offset - limit);
     setOffset(prevOffset);
-    executeQuery(mode, inputValue, prevOffset, limit);
+    executeQuery(mode, mode === 'filter' ? serializeFilters(filters) : inputValue, prevOffset, limit);
   };
 
   const handleLimitChange = (newLim: number) => {
@@ -197,7 +217,7 @@ export const DirectExplorer: React.FC<DirectExplorerProps> = ({ onSelectReport }
     if (queryResult) {
       const start = startOffsetFor(mode, inputValue);
       setOffset(start);
-      executeQuery(mode, inputValue, start, newLim);
+      executeQuery(mode, mode === 'filter' ? serializeFilters(filters) : inputValue, start, newLim);
     }
   };
 
@@ -207,14 +227,14 @@ export const DirectExplorer: React.FC<DirectExplorerProps> = ({ onSelectReport }
   const totalRows = queryResult?.totalFound ?? 0;
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col max-w-6xl mx-auto w-full p-4 sm:p-6 overflow-hidden">
+    <div className="flex-1 min-h-0 max-w-6xl mx-auto w-full p-4 sm:p-6 overflow-y-auto">
       
       {/* Top Query Config Panel */}
       <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-sm space-y-4 shrink-0">
         
         {/* Mode Selector Tabs */}
         <div className="flex items-center justify-between flex-wrap gap-2">
-          <div className="flex p-0.5 rounded-lg bg-slate-950 border border-slate-800 text-xs">
+          <div className="flex flex-wrap p-0.5 rounded-lg bg-slate-950 border border-slate-800 text-xs">
             <button
               onClick={() => switchMode('search', 'runway incursion')}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md font-medium transition-colors ${
@@ -224,10 +244,10 @@ export const DirectExplorer: React.FC<DirectExplorerProps> = ({ onSelectReport }
               }`}
             >
               <Search className="w-3.5 h-3.5" />
-              <span>Full-Text Search (/search)</span>
+              <span>Text Search</span>
             </button>
             <button
-              onClick={() => switchMode('filter', 'aircraftModel=B737-700')}
+              onClick={() => switchMode('filter', '')}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md font-medium transition-colors ${
                 mode === 'filter'
                   ? 'bg-sky-600 text-white'
@@ -235,7 +255,7 @@ export const DirectExplorer: React.FC<DirectExplorerProps> = ({ onSelectReport }
               }`}
             >
               <Filter className="w-3.5 h-3.5" />
-              <span>Metadata Filter (/filter)</span>
+              <span>Filter Reports</span>
             </button>
             <button
               onClick={() => switchMode('acn', '1574675')}
@@ -277,20 +297,22 @@ export const DirectExplorer: React.FC<DirectExplorerProps> = ({ onSelectReport }
         </div>
 
         {/* Input Bar */}
+        {mode === 'filter' ? (
+          <ReportFilterForm filters={filters} loading={loading} onSubmit={runFresh}
+            onChange={(value) => { setFilters(value); clearResults(); }} />
+        ) : (
         <div className="flex gap-2">
           <div className="relative flex-1">
             <input
               type="text"
               value={inputValue}
-              onChange={(e) => setInputValue(e.target.value)}
+              onChange={(e) => { setInputValue(e.target.value); clearResults(); }}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') runFresh();
               }}
               placeholder={
                 mode === 'search'
                   ? 'Enter keyword (e.g. bird strike, severe turbulence, runway incursion)...'
-                  : mode === 'filter'
-                  ? 'Enter filters, e.g. state=AZ&flightConditions=IMC'
                   : mode === 'acn'
                   ? 'Enter numeric ACN (e.g. 1574675)...'
                   : 'Starting report offset...'
@@ -307,6 +329,7 @@ export const DirectExplorer: React.FC<DirectExplorerProps> = ({ onSelectReport }
             <span>Run Query</span>
           </button>
         </div>
+        )}
 
         {/* Preset Query Chips */}
         <div className="flex items-center gap-2 overflow-x-auto pb-1 text-xs">
@@ -328,7 +351,7 @@ export const DirectExplorer: React.FC<DirectExplorerProps> = ({ onSelectReport }
       </div>
 
       {/* Query Results / Status Area */}
-      <div className="flex-1 overflow-y-auto mt-4 pr-1 space-y-4">
+      <div className="mt-4 pr-1 space-y-4" aria-live="polite">
         {loading && (
           <div className="flex flex-col items-center justify-center p-12 text-slate-400 space-y-3 bg-slate-900/40 rounded-2xl border border-slate-800/80">
             <Loader2 className="w-8 h-8 animate-spin text-sky-400" />
@@ -396,7 +419,7 @@ export const DirectExplorer: React.FC<DirectExplorerProps> = ({ onSelectReport }
                 <Database className="w-8 h-8 mx-auto mb-2 text-slate-500" />
                 <p className="font-semibold text-slate-300 text-sm">No matching records found</p>
                 <p className="text-xs text-slate-400 mt-1">
-                  Try broadening your search term or verifying column names in the filter predicate.
+                  Try removing a filter or broadening your search. Every filled filter must match.
                 </p>
               </div>
             ) : (

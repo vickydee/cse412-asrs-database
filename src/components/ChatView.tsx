@@ -22,13 +22,25 @@ interface ChatViewProps {
 }
 
 const EXAMPLE_QUERIES = [
-  { label: 'Report 1574675', query: 'Show ASRS report 1574675.' },
-  { label: 'Runway incursions', query: 'Find reports involving runway incursions.' },
-  { label: 'IMC in Arizona', query: 'Show IMC reports from Arizona.' },
-  { label: 'B737-700 incidents', query: 'Find incidents involving B737-700 aircraft.' },
   {
-    label: 'Narrative vs Synopsis',
-    query: 'Summarize what happened in report 1574675 and distinguish the narrative from the synopsis.',
+    label: 'Reports: primary problems',
+    query: 'For reports from California in August 2018, count the reports by recorded primary problem and show the top five categories. Use counts from all matching reports, not just a sample.',
+  },
+  {
+    label: 'Events & places: runway incursions',
+    query: 'Find five reports involving runway incursions. For each, give the ASRS accession number, airport or reported location, state, and a brief summary of the event. Mark missing locations as not reported.',
+  },
+  {
+    label: 'Environment: Arizona IMC',
+    query: 'Find five Arizona reports with instrument meteorological conditions (IMC). For each, give the ASRS accession number, event month, location, flight conditions, and a brief synopsis. Distinguish recorded conditions from any inference about their role in the event.',
+  },
+  {
+    label: 'Aircraft: B737-700 descent',
+    query: 'Find five reports involving B737-700 aircraft during descent. For each, give the ASRS accession number, event month, aircraft model, flight phase, and a brief synopsis. Note if the model and phase refer to different aircraft in the same report.',
+  },
+  {
+    label: 'Narratives: report 1574675',
+    query: 'For ASRS report 1574675, summarize the reporter narrative and the synopsis separately. Explain what each adds to understanding the event, and distinguish the reporter account from your analysis.',
   },
 ];
 
@@ -38,7 +50,7 @@ export const ChatView: React.FC<ChatViewProps> = ({ onSelectReport }) => {
       id: 'welcome',
       role: 'assistant',
       content:
-        'I\'m **AeroSafety**, your assistant for exploring **NASA ASRS reports in Neon PostgreSQL**.\n\nAsk me about specific report accession numbers (e.g. `1574675`), aircraft models (`B737-700`), weather/flight conditions (`IMC`), locations, or safety topics like runway incursions and unstable approaches. I query the database and cite reports by their ASRS accession number (ACN).',
+        'I\'m **AeroSafety**, your assistant for exploring **NASA ASRS Database** (~47.7k records).\n\nAsk me about specific report accession numbers (e.g. `1574675`), aircraft models (`B737-700`), weather/flight conditions (`IMC`), locations, or safety topics like runway incursions and unstable approaches. I query the database and cite reports by their ASRS accession number (ACN).',
       timestamp: Date.now(),
     },
   ]);
@@ -281,7 +293,7 @@ export const ChatView: React.FC<ChatViewProps> = ({ onSelectReport }) => {
 
       {/* Quick Example Queries */}
       <div className="pt-3 pb-2">
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs no-scrollbar">
+        <div className="flex flex-wrap items-center gap-1.5 pb-1 text-xs">
           <span className="text-slate-400 text-[11px] uppercase font-semibold shrink-0 mr-1 flex items-center gap-1">
             <Sparkles className="w-3 h-3 text-sky-400" />
             Examples:
@@ -291,6 +303,7 @@ export const ChatView: React.FC<ChatViewProps> = ({ onSelectReport }) => {
               key={i}
               onClick={() => handleSubmit(eq.query)}
               disabled={loading}
+              title={eq.query}
               className="px-2.5 py-1 rounded-full bg-slate-900/90 hover:bg-slate-800 border border-slate-800 hover:border-slate-700 text-slate-300 text-xs whitespace-nowrap transition-colors shrink-0 disabled:opacity-50"
             >
               {eq.label}

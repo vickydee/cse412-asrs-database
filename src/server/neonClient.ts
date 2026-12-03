@@ -1,5 +1,7 @@
 import { neon } from '@neondatabase/serverless';
 import type { ASRSRow, DatasetMetadata, QueryResult } from '../types.js';
+import { FILTER_NAMES, filterValidationMessage, type ReportFilters, type FilterOptions } from '../reportFilters.js';
+export { FILTER_NAMES, type ReportFilters } from '../reportFilters.js';
 
 export const DATASET = 'NASA ASRS reports';
 export const DATASET_CONFIG = 'default';
@@ -28,8 +30,6 @@ const FILTER_FIELDS = {
   month: ['Time_Date'],
   primaryProblem: ['Assessments.1_Primary Problem'],
 };
-export const FILTER_NAMES = Object.keys(FILTER_FIELDS) as Array<keyof typeof FILTER_FIELDS>;
-export type ReportFilters = Partial<Record<keyof typeof FILTER_FIELDS, string>>;
 
 // The old explorer sent quoted equality clauses. Parse those into data parameters.
 const LEGACY_FIELDS = new Set([
@@ -41,14 +41,21 @@ const LEGACY_FIELDS = new Set([
   'Report 2.1_Callback', 'Report 1.2_Synopsis', 'Time.1_Local Time Of Day',
 ]);
 
-const FILTER_SQL: Record<keyof ReportFilters, string> = {
-  state: 'EXISTS (SELECT 1 FROM asrs_erd.event e JOIN asrs_erd.place p USING (event_id) WHERE e.acn = r.acn AND lower(p.state_reference) = lower({value}))',
-  flightConditions: 'EXISTS (SELECT 1 FROM asrs_erd.event e JOIN asrs_erd.environment n USING (event_id) WHERE e.acn = r.acn AND lower(n.conditions) = lower({value}))',
-  aircraftModel: 'EXISTS (SELECT 1 FROM asrs_erd.event e JOIN asrs_erd.aircraft a USING (event_id) WHERE e.acn = r.acn AND lower(a.make_model) = lower({value}))',
-  flightPhase: 'EXISTS (SELECT 1 FROM asrs_erd.event e JOIN asrs_erd.aircraft a USING (event_id) WHERE e.acn = r.acn AND lower(a.flight_phase) = lower({value}))',
+const FILTER_SQL: Partial<Record<keyof ReportFilters, string>> = {
+  acnFrom: 'r.acn::numeric >= {value}::numeric',
+  acnTo: 'r.acn::numeric <= {value}::numeric',
   month: 'r.event_yyyymm = {value}',
+  monthFrom: 'r.event_yyyymm >= {value}',
+  monthTo: 'r.event_yyyymm <= {value}',
   primaryProblem: 'lower(r.primary_problem) = lower({value})',
 };
+
+// These additional fields use the imported JSON already read for report details.
+const PAYLOAD_FILTERS: Partial<Record<keyof ReportFilters, string>> = {
+  location: 'Place_Locale Reference', anomaly: 'Events_Anomaly', eventResult: 'Events.5_Result',
+  weather: 'Environment.1_Weather Elements / Visibility', light: 'Environment.3_Light',
+};
+const literalContains = (value: string) => `%${value.replace(/[\\%_]/g, '\\$&')}%`;
 
 type Match = { field: string; value: string } | { filter: keyof ReportFilters; value: string };
 
@@ -87,14 +94,46 @@ async function queryReports(options: QueryOptions): Promise<QueryResult> {
   const sql = database();
   const args: unknown[] = [splits];
   const clauses = ['r.source_split = ANY($1::text[])'];
+  const eventClauses: string[] = [];
+  const aircraftClauses: string[] = [];
+  const narrativeClauses: string[] = [];
   for (const match of matches) {
     if ('filter' in match) {
-      args.push(match.value);
-      clauses.push(FILTER_SQL[match.filter].replace('{value}', `$${args.length}`));
+      const key = match.filter;
+      const payloadField = PAYLOAD_FILTERS[key];
+      const contains = Boolean(payloadField) || key === 'narrative' || key === 'callback';
+      args.push(contains ? literalContains(match.value) : match.value);
+      const param = `$${args.length}`;
+      if (key === 'aircraftModel' || key === 'flightPhase') {
+        aircraftClauses.push(`lower(a.${key === 'aircraftModel' ? 'make_model' : 'flight_phase'}) = lower(${param})`);
+      } else if (key === 'state') {
+        eventClauses.push(`EXISTS (SELECT 1 FROM asrs_erd.place p WHERE p.event_id = e.event_id AND lower(p.state_reference) = lower(${param}))`);
+      } else if (key === 'flightConditions') {
+        eventClauses.push(`EXISTS (SELECT 1 FROM asrs_erd.environment n WHERE n.event_id = e.event_id AND lower(n.conditions) = lower(${param}))`);
+      } else if (key === 'narrative' || key === 'callback') {
+        narrativeClauses.push(`n.${key} ILIKE ${param}`);
+      } else if (payloadField) {
+        args.push(payloadField);
+        clauses.push(`(s.payload ->> $${args.length}::text) ILIKE ${param}`);
+      } else {
+        clauses.push(FILTER_SQL[key]!.replace('{value}', param));
+      }
     } else {
       args.push(match.field, match.value);
       clauses.push(`lower(s.payload ->> $${args.length - 1}::text) = lower($${args.length})`);
     }
+  }
+  if (aircraftClauses.length) {
+    eventClauses.push(`EXISTS (SELECT 1 FROM asrs_erd.aircraft a WHERE a.event_id = e.event_id AND ${aircraftClauses.join(' AND ')})`);
+  }
+  if (eventClauses.length) {
+    clauses.push(`EXISTS (SELECT 1 FROM asrs_erd.event e WHERE e.acn = r.acn AND ${eventClauses.join(' AND ')})`);
+  }
+  if (narrativeClauses.length) {
+    clauses.push(`EXISTS (SELECT 1 FROM (VALUES
+      (s.payload ->> 'Report 1_Narrative', s.payload ->> 'Report 1.1_Callback'),
+      (s.payload ->> 'Report 2_Narrative', s.payload ->> 'Report 2.1_Callback')
+    ) AS n(narrative, callback) WHERE ${narrativeClauses.join(' AND ')})`);
   }
   if (type === 'acn') {
     args.push(param);
@@ -110,7 +149,8 @@ async function queryReports(options: QueryOptions): Promise<QueryResult> {
   }
 
   // Interpolate only server-owned SQL fragments and parameter positions.
-  const needsPayload = type === 'search' || matches.some((match) => 'field' in match);
+  const needsPayload = type === 'search' || narrativeClauses.length > 0
+    || matches.some((match) => 'field' in match || Boolean(PAYLOAD_FILTERS[match.filter]));
   const [result] = await sql.query(`
     WITH matched AS MATERIALIZED (
       SELECT r.acn, r.source_split AS split, r.source_row AS row_idx
@@ -154,6 +194,11 @@ export function searchRecords(query: string, limit = 10, offset = 0, scope = DEF
 }
 
 export function filterRecords(filters: ReportFilters | string, limit = 10, offset = 0, scope = DEFAULT_SCOPE) {
+  if (typeof filters !== 'string') {
+    filters = Object.fromEntries(Object.entries(filters).map(([key, value]) => [key, value?.trim()]));
+    const error = filterValidationMessage(filters);
+    if (error) throw new InvalidQuery(error);
+  }
   const matches = typeof filters === 'string' ? legacyMatches(filters) : FILTER_NAMES.flatMap((key) => {
     const value = filters[key]?.trim();
     return value ? [{ filter: key, value }] : [];
@@ -163,6 +208,23 @@ export function filterRecords(filters: ReportFilters | string, limit = 10, offse
   }
   return queryReports({ type: 'filter', param: typeof filters === 'string' ? filters : JSON.stringify(filters),
     scope, limit, offset, matches });
+}
+
+export async function getFilterOptions(): Promise<FilterOptions> {
+  const sql = database();
+  // Fixed identifiers only. Bound the suggestions; users can still type an exact value.
+  const sources = {
+    primaryProblem: ['asrs_erd.report', 'primary_problem'], state: ['asrs_erd.place', 'state_reference'],
+    flightConditions: ['asrs_erd.environment', 'conditions'],
+    aircraftModel: ['asrs_erd.aircraft', 'make_model'], flightPhase: ['asrs_erd.aircraft', 'flight_phase'],
+  };
+  const rows = await sql.query(Object.entries(sources).map(([key, [table, column]]) =>
+    `(SELECT '${key}' AS field, ${column} AS value FROM ${table}
+      WHERE ${column} IS NOT NULL AND btrim(${column}) <> '' GROUP BY ${column} ORDER BY ${column} LIMIT 1000)`
+  ).join(' UNION ALL '));
+  const options: FilterOptions = {};
+  for (const row of rows) (options[row.field as keyof ReportFilters] ??= []).push(row.value);
+  return options;
 }
 
 export function getRows(limit = 10, offset = 0, scope = DEFAULT_SCOPE) {

@@ -309,6 +309,31 @@ AeroSafety includes built-in REST endpoints:
 
 - `GET /api/records/filter?aircraftModel=B737-700&limit=10&offset=0`
   - **Response:** Reports matching all supplied named filters. The legacy `where` parameter accepts quoted equality clauses joined by `AND`.
+  - The **Filter Reports** tab provides labeled controls grouped by Reports, Events,
+    Places, Environment, Aircraft, and Narratives. Blank fields are ignored; all
+    filled fields must match. Suggestions come from `/api/records/filter-options`.
+
+| Section | Parameters | Match behavior |
+| --- | --- | --- |
+| Reports | `acnFrom`, `acnTo` | Inclusive numeric report-number bounds; either end can be omitted. |
+| Reports | `monthFrom`, `monthTo` | Inclusive event-month bounds, encoded as `YYYYMM`. |
+| Reports | `month`, `primaryProblem` | Exact month or case-insensitive primary problem. |
+| Events | `anomaly`, `eventResult` | Case-insensitive text contains. |
+| Places | `state`, `location` | Exact two-letter state; location text contains. |
+| Environment | `flightConditions`, `weather`, `light` | Exact flight conditions; weather and lighting text contains. |
+| Aircraft | `aircraftModel`, `flightPhase` | Exact values on the same aircraft record. |
+| Narratives | `narrative`, `callback` | Text contains on the same reporter account. |
+
+For example, `/api/records/filter?acnFrom=1570000&acnTo=1580000&state=AZ&flightConditions=IMC`
+combines a report-number range, state, and flight conditions. Related aircraft,
+state, and flight-condition predicates must belong to the same event. `EXISTS`
+queries prevent multiple matching aircraft from duplicating a report.
+
+The added text filters read the corresponding imported fields in
+`asrs.source_report.payload`, which is also used for report details. Existing
+report, place, environment, and aircraft filters use `asrs_erd`. Both are queried
+in Neon; no remote dataset API is involved. Text input is parameterized, and
+`%` and `_` in a contains filter are treated as literal characters.
 
 - `GET /api/records/rows?limit=10&offset=0`
   - **Response:** Sequential browsing across the full collection.

@@ -3,6 +3,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { after, before, test } from 'node:test';
 import { neonConfig } from '@neondatabase/serverless';
+import { PGlite } from '@electric-sql/pglite';
 import app from '../api/index.js';
 
 let server: Server;
@@ -197,5 +198,115 @@ test('browsing and agent tools use the full collection and omit source locations
       else process.env[name] = value;
     }
     await new Promise<void>((resolve, reject) => upstream.close((err) => err ? reject(err) : resolve()));
+  }
+});
+
+test('guided filters execute correctly in PostgreSQL', async (t) => {
+  const db = new PGlite();
+  const savedUrl = process.env.DATABASE_URL;
+  const savedFetch = neonConfig.fetchFunction;
+  await db.exec(`
+    CREATE SCHEMA asrs; CREATE SCHEMA asrs_erd;
+    CREATE TABLE asrs.source_report (acn text PRIMARY KEY, payload jsonb NOT NULL);
+    CREATE TABLE asrs_erd.report (acn text PRIMARY KEY, source_split text, source_row integer,
+      event_yyyymm text, primary_problem text, synopsis text);
+    CREATE TABLE asrs_erd.event (event_id integer PRIMARY KEY, acn text REFERENCES asrs_erd.report);
+    CREATE TABLE asrs_erd.place (event_id integer REFERENCES asrs_erd.event, state_reference text);
+    CREATE TABLE asrs_erd.environment (event_id integer REFERENCES asrs_erd.event, conditions text);
+    CREATE TABLE asrs_erd.aircraft (event_id integer REFERENCES asrs_erd.event, make_model text, flight_phase text);
+    INSERT INTO asrs_erd.report VALUES
+      ('9', 'train', 0, '201807', 'Human Factors', 'Summary'),
+      ('10', 'train', 1, '201808', 'Human Factors', 'Summary'),
+      ('11', 'validation', 0, '201809', 'Weather', 'Summary'),
+      ('12', 'test', 0, '201808', 'Weather', 'Summary'),
+      ('20', 'test', 1, '201810', NULL, 'Summary'),
+      ('9007199254740993', 'test', 2, '201808', 'Human Factors', 'Summary');
+    INSERT INTO asrs_erd.event VALUES (9, '9'), (10, '10'), (11, '11'), (111, '11'), (12, '12');
+    INSERT INTO asrs_erd.place VALUES (9, 'AZ'), (10, 'AZ'), (11, 'AZ'), (111, 'CA'), (12, 'AZ');
+    INSERT INTO asrs_erd.environment VALUES (9, 'VMC'), (10, 'IMC'), (11, 'VMC'), (111, 'IMC'), (12, 'IMC');
+    INSERT INTO asrs_erd.aircraft VALUES
+      (9, 'B737-700', 'Cruise'), (9, 'A320', 'Descent'),
+      (10, 'B737-700', 'Descent'), (10, 'B737-700', 'Descent'),
+      (111, 'B737-700', 'Descent'), (12, 'B737-700', 'Cruise');
+    INSERT INTO asrs.source_report SELECT acn, jsonb_build_object('acn_num_ACN', acn) FROM asrs_erd.report;
+  `);
+  await db.query(`UPDATE asrs.source_report SET payload = payload || $1::jsonb WHERE acn = '10'`, [JSON.stringify({
+    'Place_Locale Reference': 'SNA Airport', 'Events_Anomaly': 'Runway Incursion', 'Events.5_Result': 'Landed safely',
+    'Environment.1_Weather Elements / Visibility': 'Fog', 'Environment.3_Light': 'Night',
+    'Report 1_Narrative': 'Altitude restriction with 50% visibility.', 'Report 1.1_Callback': 'Clarified details.',
+  })]);
+  await db.query(`UPDATE asrs.source_report SET payload = payload || $1::jsonb WHERE acn = '9'`, [JSON.stringify({
+    'Report 1_Narrative': 'Altitude restriction.', 'Report 2_Narrative': 'Other account.', 'Report 2.1_Callback': 'Clarified details.',
+  })]);
+  await db.query(`UPDATE asrs.source_report SET payload = payload || $1::jsonb WHERE acn = '11'`, [JSON.stringify({
+    'Report 1_Narrative': 'Altitude restriction with 500 feet.',
+  })]);
+  process.env.DATABASE_URL = 'postgresql://test:test@db.example.invalid/asrs';
+  neonConfig.fetchFunction = async (_url: RequestInfo | URL, init?: RequestInit) => {
+    const { query, params } = JSON.parse(String(init?.body));
+    try {
+      const result = await db.query(query, params, { rowMode: 'array' });
+      return Response.json({ fields: result.fields, rows: (result.rows as unknown[][]).map((row) => row.map((value) =>
+        value === null ? null : typeof value === 'object' ? JSON.stringify(value) : String(value))) });
+    } catch (error) {
+      return Response.json({ message: error instanceof Error ? error.message : 'SQL failed' }, { status: 400 });
+    }
+  };
+  const filter = async (params: Record<string, string>) => {
+    const response = await fetch(`${baseUrl}/api/records/filter?${new URLSearchParams(params)}`);
+    assert.equal(response.status, 200, await response.clone().text());
+    return response.json();
+  };
+  const acns = (result: any) => result.records.map((record: any) => record.row.acn_num_ACN);
+  try {
+    await t.test('inclusive numeric ranges, open ends, large IDs, dates and pagination', async () => {
+      const first = await filter({ acnFrom: '9', acnTo: '12', limit: '2' });
+      assert.deepEqual(acns(first), ['9', '10']);
+      assert.equal(first.totalFound, 4);
+      assert.equal(first.hasMore, true);
+      const second = await filter({ acnFrom: '9', acnTo: '12', limit: '2', offset: '2' });
+      assert.deepEqual(acns(second), ['11', '12']);
+      assert.equal(second.hasMore, false);
+      assert.deepEqual(acns(await filter({ acnTo: '10' })), ['9', '10']);
+      assert.deepEqual(acns(await filter({ acnFrom: '9007199254740993' })), ['9007199254740993']);
+      assert.deepEqual(acns(await filter({ acnFrom: '9', acnTo: '12', monthFrom: '201808', monthTo: '201808' })), ['10', '12']);
+    });
+    await t.test('same aircraft, same event, case-insensitive values and no duplicate reports', async () => {
+      assert.deepEqual(acns(await filter({ aircraftModel: 'b737-700', flightPhase: 'descent' })), ['10', '11']);
+      assert.deepEqual(acns(await filter({ state: 'az', flightConditions: 'imc' })), ['10', '12']);
+      const result = await filter({ state: 'AZ', flightConditions: 'IMC', aircraftModel: 'B737-700', flightPhase: 'Descent' });
+      assert.deepEqual(acns(result), ['10']);
+      assert.equal(result.totalFound, 1);
+    });
+    await t.test('event, place, weather and narrative phrases with literal wildcards', async () => {
+      assert.deepEqual(acns(await filter({ location: 'sna', anomaly: 'incursion', eventResult: 'landed', weather: 'fog', light: 'night' })), ['10']);
+      assert.deepEqual(acns(await filter({ narrative: 'altitude', callback: 'clarified' })), ['10']);
+      assert.deepEqual(acns(await filter({ narrative: '50%' })), ['10']);
+      assert.deepEqual(acns(await filter({ narrative: "' OR 1=1 --" })), []);
+    });
+    await t.test('reversed and malformed ranges return actionable 400 errors', async () => {
+      const invalidFilters: Array<Record<string, string>> = [
+        { acnFrom: '12', acnTo: '9' }, { acnFrom: '1e6' }, { acnFrom: '-1' },
+        { monthFrom: '201809', monthTo: '201808' }, { monthFrom: '201813' }, { state: 'Arizona' },
+      ];
+      for (const params of invalidFilters) {
+        const response = await fetch(`${baseUrl}/api/records/filter?${new URLSearchParams(params)}`);
+        assert.equal(response.status, 400);
+        assert.notEqual((await response.json()).message, 'The server could not complete the request.');
+      }
+    });
+    await t.test('suggestions use values actually present in the database', async () => {
+      const response = await fetch(`${baseUrl}/api/records/filter-options`);
+      assert.equal(response.status, 200);
+      const options = await response.json();
+      assert.deepEqual(options.state, ['AZ', 'CA']);
+      assert.deepEqual(options.aircraftModel, ['A320', 'B737-700']);
+      assert.deepEqual(options.primaryProblem, ['Human Factors', 'Weather']);
+    });
+  } finally {
+    neonConfig.fetchFunction = savedFetch;
+    if (savedUrl === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = savedUrl;
+    await db.close();
   }
 });

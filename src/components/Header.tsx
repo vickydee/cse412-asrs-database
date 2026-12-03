@@ -40,7 +40,7 @@ export const Header: React.FC<HeaderProps> = ({
                 </span>
               </div>
               <p className="text-xs text-slate-400 hidden sm:block">
-                Explore {totalCount} NASA ASRS safety reports
+                Investigating {totalCount} voluntary safety reports from the NASA ASRS Database
               </p>
             </div>
           </div>
