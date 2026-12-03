@@ -311,18 +311,17 @@ AeroSafety includes built-in REST endpoints:
     no dated reports. Blank values, invalid months, year zero, and malformed dates
     do not set the range. The response is not cached.
 
-Filter, Add Report, and Edit Report date pickers show and enforce this inclusive
-range. The API also checks date filters, aggregate queries, and submitted report
-months against the current limits. Typed dates outside the range are rejected with
-the allowed months, rather than silently changed. The chatbot can retrieve coverage
-with `getReportDateBounds`. Forms refresh limits after local writes and provide a
-Refresh date limits control for changes made elsewhere.
+Search date pickers show and enforce this inclusive range. The API also checks date
+filters and aggregate queries against the current limits. The chatbot can retrieve
+coverage with `getReportDateBounds`. Filter limits load when the form opens and refresh
+automatically after local writes. A Retry button appears only if loading fails.
 
-When no dated reports exist, date filtering is unavailable and the first dated
-insert establishes coverage. Once dates exist, extending coverage requires importing
-or correcting the data directly in the database and synchronizing its physical copy.
-While date limits are loading or unavailable, date inputs are disabled; other filters
-remain usable, and the form provides a retry control. Report-number bounds are unchanged.
+Add Report and Edit Report accept any valid event month, including dates older or
+newer than the current data. Saving those dates updates the available search range.
+These forms do not fetch date limits or depend on that request to enable date entry.
+When no dated reports exist, date filtering is unavailable until a dated report is
+added. While filter date limits are loading or unavailable, date filters are disabled;
+other filters remain usable. Report-number bounds are unchanged.
 
 - `POST /api/records`
   - **Body:** `{ "fields": { "acn_num_ACN": "987654321", "Time_Date": "202611", "Report 1.2_Synopsis": "Example" } }`

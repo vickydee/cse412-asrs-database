@@ -1,5 +1,5 @@
 import type { ASRSRow } from './types.js';
-import { reportMonthValidation, type ReportDateBounds } from './reportDates.js';
+import { reportMonthValidation } from './reportDates.js';
 
 export const REPORT_SECTIONS = [
   { title: 'Report', fields: [
@@ -46,13 +46,13 @@ export function reportDraft(row?: ASRSRow): ReportDraft {
   return Object.fromEntries(['acn_num_ACN', ...EDITABLE_FIELDS].map(key => [key, String(row?.[key] ?? '')]));
 }
 
-export function validateReportDraft(value: unknown, bounds?: ReportDateBounds): string | undefined {
+export function validateReportDraft(value: unknown): string | undefined {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return 'Enter the report fields.';
   const fields = value as Record<string, unknown>;
   if (Object.keys(fields).some(key => key !== 'acn_num_ACN' && !EDITABLE_FIELDS.includes(key))) return 'The report contains an unsupported field.';
   if (Object.values(fields).some(v => typeof v !== 'string' || v.length > 100000)) return 'Each field must be text with at most 100,000 characters.';
   if (!/^\d{1,32}$/.test(String(fields.acn_num_ACN ?? ''))) return 'Enter a report number containing 1 to 32 digits.';
-  const monthError = reportMonthValidation(fields.Time_Date as string | undefined, bounds);
+  const monthError = reportMonthValidation(fields.Time_Date as string | undefined);
   if (monthError) return monthError;
   if (fields['Place.1_State Reference'] && !/^[a-z]{2}$/i.test(String(fields['Place.1_State Reference']))) return 'Use a two-letter state code, such as AZ.';
 }

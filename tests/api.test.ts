@@ -317,8 +317,8 @@ test('guided filters execute correctly in PostgreSQL', async (t) => {
       assert.deepEqual(acns(await filter({ month: '201807' })), ['9']);
       assert.deepEqual(acns(await filter({ month: '201810' })), ['20']);
       assert.equal(filterValidationMessage({ monthFrom: '201807', monthTo: '201810' }, bounds), undefined);
-      assert.equal(validateReportDraft({ acn_num_ACN: '1', Time_Date: '201807' }, bounds), undefined);
-      assert.match(validateReportDraft({ acn_num_ACN: '1', Time_Date: '201806' }, bounds)!, /July 2018 through October 2018/);
+      assert.equal(validateReportDraft({ acn_num_ACN: '1', Time_Date: '201807' }), undefined);
+      assert.equal(validateReportDraft({ acn_num_ACN: '1', Time_Date: '201806' }), undefined);
       for (const params of [{ month: '201806' }, { monthFrom: '201811' }, { monthTo: '201806' },
         { where: `"Time_Date"='201811'` }, { month: '000001' }] as Array<Record<string, string>>) {
         const denied = await fetch(`${baseUrl}/api/records/filter?${new URLSearchParams(params)}`);

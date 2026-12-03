@@ -2,8 +2,6 @@ import React, { useState } from 'react';
 import { Loader2, Save } from 'lucide-react';
 import type { DatasetItem } from '../types.js';
 import { REPORT_SECTIONS, reportDraft, validateReportDraft } from '../reportEditor.js';
-import { dateRangeLabel, monthInputValue } from '../reportDates.js';
-import { useReportDateBounds } from './useReportDateBounds.js';
 
 interface Props {
   item?: DatasetItem;
@@ -16,9 +14,7 @@ export function ReportEditor({ item, onSaved, onCancel, onBusyChange }: Props) {
   const [draft, setDraft] = useState(() => reportDraft(item?.row));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const dates = useReportDateBounds(item?.revision);
-  const validation = validateReportDraft(draft, dates.bounds)
-    || (draft.Time_Date && !dates.bounds ? 'Wait for the date limits to load, or retry if they are unavailable.' : undefined);
+  const validation = validateReportDraft(draft);
   const changed = JSON.stringify(draft) !== JSON.stringify(reportDraft(item?.row));
   const fieldClass = 'w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500 disabled:opacity-60';
 
@@ -33,7 +29,6 @@ export function ReportEditor({ item, onSaved, onCancel, onBusyChange }: Props) {
       });
       const body = await response.json();
       if (!response.ok) {
-        if (response.status === 400) dates.retry();
         throw new Error(body.message || body.error || 'The report could not be saved.');
       }
       onSaved(body.record);
@@ -56,12 +51,6 @@ export function ReportEditor({ item, onSaved, onCancel, onBusyChange }: Props) {
           onChange={event => setDraft({ ...draft, acn_num_ACN: event.target.value })} />
         {item && <span className="block text-xs text-slate-400">The report number cannot be changed.</span>}
       </label>
-      <p id="editor-date-limits" role="status" className="text-xs text-sky-300">
-        {dates.bounds ? dates.bounds.minMonth ? `Allowed event months: ${dateRangeLabel(dates.bounds)}.`
-          : 'No dated reports yet. The first event month you save will establish the date limits.'
-          : dates.error ? 'Date limits could not load. Retry to enter an event month.' : 'Loading event month limits…'}
-        {(dates.error || dates.bounds) && <button type="button" onClick={dates.retry} className="ml-2 underline">Refresh date limits</button>}
-      </p>
       {REPORT_SECTIONS.map(section => <fieldset key={section.title} className="rounded-xl border border-slate-800 p-4">
         <legend className="px-2 text-sm font-semibold text-sky-300">{section.title}</legend>
         <div className="grid gap-4 sm:grid-cols-2">
@@ -70,10 +59,8 @@ export function ReportEditor({ item, onSaved, onCancel, onBusyChange }: Props) {
             {type === 'textarea' ? <textarea aria-label={`${section.title}: ${label}`} rows={4} maxLength={100000} value={draft[key]} className={fieldClass}
               onChange={event => setDraft({ ...draft, [key]: event.target.value })} /> :
               <input aria-label={`${section.title}: ${label}`} type={type === 'month' ? 'month' : 'text'} maxLength={key === 'Place.1_State Reference' ? 2 : 100000}
-                min={type === 'month' ? monthInputValue(dates.bounds?.minMonth) || '0001-01' : undefined}
-                max={type === 'month' ? monthInputValue(dates.bounds?.maxMonth) || '9999-12' : undefined}
-                disabled={type === 'month' && !dates.bounds}
-                aria-describedby={type === 'month' ? 'editor-date-limits' : undefined}
+                min={type === 'month' ? '0001-01' : undefined}
+                max={type === 'month' ? '9999-12' : undefined}
                 value={type === 'month' && draft[key] ? `${draft[key].slice(0, 4)}-${draft[key].slice(4)}` : draft[key]}
                 className={fieldClass} onChange={event => setDraft({ ...draft, [key]: type === 'month' ? event.target.value.replace('-', '') : event.target.value })} />}
           </label>)}

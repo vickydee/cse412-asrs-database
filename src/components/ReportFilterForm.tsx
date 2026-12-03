@@ -73,7 +73,7 @@ export function ReportFilterForm({ filters, onChange, onSubmit, loading, dataVer
             {group.title === 'Reports' && <p id="filter-date-limits" role="status" className="text-xs text-sky-300">
               {dates.bounds ? dates.bounds.minMonth ? `Available event months: ${dateRangeLabel(dates.bounds)}.` : dateRangeLabel(dates.bounds)
                 : dates.error ? 'Date limits could not load. Other filters are still available.' : 'Loading event month limits…'}
-              {(dates.error || dates.bounds) && <button type="button" onClick={dates.retry} className="ml-2 underline">Refresh date limits</button>}
+              {dates.error && <button type="button" onClick={dates.retry} className="ml-2 underline">Retry</button>}
             </p>}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {group.fields.map((field) => {

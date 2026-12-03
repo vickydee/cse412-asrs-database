@@ -35,9 +35,6 @@ export const Header: React.FC<HeaderProps> = ({
                 <h1 className="text-base sm:text-lg font-bold text-slate-100 tracking-tight">
                   AeroSafety
                 </h1>
-                <span className="text-[10px] font-semibold uppercase px-2 py-0.5 rounded bg-sky-950 text-sky-400 border border-sky-800/50">
-                  NASA ASRS
-                </span>
               </div>
               <p className="text-xs text-slate-400 hidden sm:block">
                 Investigating {totalCount} voluntary safety reports from the NASA ASRS Database

@@ -77,15 +77,30 @@ test('public report CRUD uses the supplied schema and atomic transactions', asyn
       await request('DELETE', '/api/records/acn/999', { revision: record.revision }, 404);
       assert.equal((await scalar('SELECT count(*)::int AS n FROM asrs.source_report')).n, 1);
     });
-    await t.test('create and edit enforce live month limits without partial writes', async () => {
+    await t.test('create and edit accept dates beyond existing coverage and update filter limits', async () => {
       assert.deepEqual(await (await fetch(base + '/api/records/date-bounds')).json(), { minMonth: '202611', maxMonth: '202611' });
-      for (const month of ['202610', '202612', '000001']) {
+      for (const month of ['000001', '202613']) {
         await request('POST', '/api/records', { fields: { ...fields, acn_num_ACN: '777', Time_Date: month } }, 400);
         await request('PATCH', path, { fields: { ...fields, Time_Date: month }, revision: record.revision }, 400);
       }
-      assert.equal((await scalar('SELECT count(*)::int AS n FROM asrs.source_report')).n, 1);
-      assert.equal((await scalar('SELECT event_yyyymm FROM asrs_erd.report')).event_yyyymm, '202611');
       assert.equal((await scalar('SELECT md5(payload::text) AS revision FROM asrs.source_report')).revision, record.revision);
+      const older = await request('POST', '/api/records', { fields: { ...fields, acn_num_ACN: '777', Time_Date: '202510' } }, 201);
+      const newer = await request('POST', '/api/records', { fields: { ...fields, acn_num_ACN: '778', Time_Date: '202712' } }, 201);
+      assert.deepEqual(await (await fetch(base + '/api/records/date-bounds')).json(), { minMonth: '202510', maxMonth: '202712' });
+      for (const [month, expected] of [
+        ['202401', { minMonth: '202401', maxMonth: '202712' }],
+        ['202812', { minMonth: '202510', maxMonth: '202812' }],
+      ] as const) {
+        ({ record } = await request('PATCH', path, { fields: { ...fields, Time_Date: month }, revision: record.revision }));
+        assert.equal(record.row.Time_Date, month);
+        assert.deepEqual(await (await fetch(base + '/api/records/date-bounds')).json(), expected);
+        const filtered = await (await fetch(base + `/api/records/filter?month=${month}`)).json();
+        assert.equal(filtered.records[0].row.acn_num_ACN, fields.acn_num_ACN);
+      }
+      ({ record } = await request('PATCH', path, { fields, revision: record.revision }));
+      await request('DELETE', '/api/records/acn/777', { revision: older.record.revision });
+      await request('DELETE', '/api/records/acn/778', { revision: newer.record.revision });
+      assert.deepEqual(await (await fetch(base + '/api/records/date-bounds')).json(), { minMonth: '202611', maxMonth: '202611' });
     });
     await t.test('update keeps IDs, components, people, unknown payload fields and child events', async () => {
       // Model an imported report, whose provenance must survive editing.
