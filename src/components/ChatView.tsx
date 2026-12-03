@@ -51,7 +51,7 @@ export const ChatView: React.FC<ChatViewProps> = ({ onSelectReport, reportChange
       id: 'welcome',
       role: 'assistant',
       content:
-        'I\'m **AeroSafety**, your assistant for exploring **NASA ASRS Database** (~47.7k records).\n\nAsk me about specific report accession numbers (e.g. `1574675`), aircraft models (`B737-700`), weather/flight conditions (`IMC`), locations, or safety topics like runway incursions and unstable approaches. I query the database and cite reports by their ASRS accession number (ACN).',
+        'Hello, I\'m **AeroSafety**, your assistant for exploring **NASA ASRS Database** (~47.7k records)!\n\nAsk me about specific report accession numbers (e.g. `1574675`), aircraft models (`B737-700`), weather/flight conditions (`IMC`), locations, or safety topics like runway incursions and unstable approaches. I query the database and cite reports by their ASRS accession number (ACN).',
       timestamp: Date.now(),
     },
   ]);
